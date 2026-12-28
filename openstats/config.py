@@ -64,7 +64,8 @@ class Indicator:
     @property
     def is_level(self) -> bool:
         """Grandezza assoluta (PIL, nati...): tra Paesi si confronta con un indice."""
-        return self.change == "percent" and not self.comparable
+        totals = ("milioni", "migliaia", "persone", "abitanti", "mld €")
+        return self.unit in totals or (self.change == "percent" and not self.comparable)
 
 
 def load_catalog(path: Path = CATALOG) -> list[Indicator]:

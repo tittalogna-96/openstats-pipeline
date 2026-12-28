@@ -31,10 +31,12 @@
     return r > 0 ? "In crescita" : r < 0 ? "In diminuzione" : "Stabile";
   }
   // `good`: up o down = direzione positiva; numero = obiettivo a cui avvicinarsi; neutral = nessun giudizio.
-  function verdict(a, b, ind) {
+  // min: sotto questa variazione non c'è giudizio (vedi typical).
+  function verdict(a, b, ind, min = 0) {
     const t = trend(a, b, ind);
     if (t === "n.d.") return t;
     if (ind.good === "neutral") return "Non valutato";
+    if (t !== "Stabile" && Math.abs(change(a, b, ind)) < min) return "Variazione minima";
     if (typeof ind.good === "number") {
       const gap = v => round(Math.abs(round(v, ind.decimals) - ind.good), ind.decimals);
       return gap(b) === gap(a) ? "Stabile" : gap(b) < gap(a) ? "Migliora" : "Peggiora";
@@ -67,6 +69,44 @@
     if (inside.length < 2) return { from: a, to: b, x: valueAt(ind, geo, a), y: valueAt(ind, geo, b) };
     const [from, x] = inside[0], [to, y] = inside.at(-1);
     return { from, to, x, y };
+  }
+
+  // Quanto si muove di solito l'indicatore da un anno all'altro: mediana delle variazioni annue.
+  function typical(ind, geo) {
+    const known = new Map(points(ind, geo).map(p => [p[0], p[1]]));
+    const steps = [...known].map(([p, v]) => change(known.get(`${p.slice(0, 4) - 1}${p.slice(4)}`), v, ind))
+      .filter(d => !missing(d)).map(Math.abs).sort((x, y) => x - y);
+    return steps.length < 5 ? 0 : steps[Math.floor(steps.length / 2)];
+  }
+
+  // Euro al netto dell'inflazione, ai prezzi dell'ultimo anno disponibile. Per i territori vale l'indice nazionale.
+  function real(series, prices) {
+    const base = points(prices, "IT").at(-1)[0], out = {};
+    for (const g of Object.keys(series)) {
+      const index = new Map((prices.series[g] || prices.series.IT).map(p => [p[0], p[1]])), year = p => p.slice(0, 4);
+      // Dopo l'ultimo indice disponibile (mesi recenti) vale quello dell'ultimo anno.
+      const at = p => index.get(year(p)) ?? (year(p) > base ? index.get(base) : undefined);
+      const pts = series[g].filter(p => at(p[0])).map(([p, v, f]) => f ? [p, v * index.get(base) / at(p), f] : [p, v * index.get(base) / at(p)]);
+      if (pts.length) out[g] = pts;
+    }
+    return out;
+  }
+
+  // Distanza da un termine di paragone, nei due periodi: in % per gli importi, altrimenti nell'unità.
+  function gap(ind, geo, ref, from, to) {
+    const at = y => change(valueAt(ind, ref, y), valueAt(ind, geo, y), ind), x = at(from), y = at(to);
+    if (missing(y)) return null;
+    const near = v => round(Math.abs(v), changeDecimals(ind));
+    return { value: y, before: x, trend: missing(x) ? "" : near(y) === near(x) ? "invariato" : near(y) > near(x) ? "si allarga" : "si riduce" };
+  }
+
+  // Coefficiente di correlazione lineare (Pearson).
+  function correlation(pairs) {
+    const n = pairs.length; if (n < 3) return null;
+    const mean = k => pairs.reduce((s, p) => s + p[k], 0) / n, mx = mean(0), my = mean(1);
+    let xy = 0, xx = 0, yy = 0;
+    for (const [x, y] of pairs) { xy += (x - mx) * (y - my); xx += (x - mx) ** 2; yy += (y - my) ** 2; }
+    return xx && yy ? xy / Math.sqrt(xx * yy) : null;
   }
 
   // Interruzioni dopo `from` e fino a `to`: rendono i valori meno confrontabili.
@@ -111,6 +151,6 @@
     return points(ind, geos[0]).map(p => p[0]).filter(y => y >= from && geos.every(g => valueAt(ind, g, y) !== null));
   }
 
-  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, trend, verdict, difference, criterion, points, valueAt, last, span, breaks, yearlyChange, averageGrowth, ratio, sum, commonYears };
+  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, trend, verdict, difference, criterion, points, valueAt, last, span, typical, real, gap, correlation, breaks, yearlyChange, averageGrowth, ratio, sum, commonYears };
   if (typeof module !== "undefined") module.exports = api; else root.A = api;
 })(this);

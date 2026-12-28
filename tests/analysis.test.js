@@ -73,3 +73,23 @@ test("somma di serie senza buchi", () => {
   const a = { series: { IT: [["2022", 1], ["2023", 2]], FR: [["2023", 9]] } }, b = { series: { IT: [["2023", 5]] } };
   assert.deepEqual(A.sum([a, b]), { IT: [["2023", 7]] });
 });
+test("variazione minima rispetto a quelle abituali", () => {
+  const ind = { unit: "%", decimals: 1, change: "points", good: "up", series: { IT: [10, 12, 14, 16, 18, 20].map((v, i) => [String(2010 + i), v]) } };
+  assert.equal(A.typical(ind, "IT"), 2);
+  assert.equal(A.verdict(20, 20.5, ind, 1), "Variazione minima");
+  assert.equal(A.verdict(20, 21.5, ind, 1), "Migliora");
+  assert.equal(A.typical({ ...ind, series: { IT: ind.series.IT.slice(0, 3) } }, "IT"), 0);
+});
+test("euro al netto dell'inflazione", () => {
+  const prices = { series: { IT: [["2020", 80], ["2025", 100]] } };
+  const real = A.real({ IT: [["2020", 40], ["2025", 45]], ITC4: [["1990", 1], ["2020", 8, "b"]] }, prices);
+  assert.deepEqual(real, { IT: [["2020", 50], ["2025", 45]], ITC4: [["2020", 10, "b"]] });
+  assert.deepEqual(A.real({ IT: [["2026-10", 7]] }, prices), { IT: [["2026-10", 7]] });
+});
+test("divario e correlazione", () => {
+  const ind = { unit: "%", decimals: 1, change: "points", series: { IT: [["2015", 50], ["2025", 60]], EU: [["2015", 60], ["2025", 66]] } };
+  assert.deepEqual(A.gap(ind, "IT", "EU", "2015", "2025"), { value: -6, before: -10, trend: "si riduce" });
+  assert.equal(A.gap(ind, "IT", "FR", "2015", "2025"), null);
+  assert.ok(Math.abs(A.correlation([[1, 2], [2, 4], [3, 6]]) - 1) < 1e-12);
+  assert.equal(A.correlation([[1, 1], [1, 2], [1, 3]]), null);
+});

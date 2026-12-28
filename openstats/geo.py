@@ -76,7 +76,8 @@ def italian_only(df, codes: dict | None = None):
         df = df.assign(geo=df["geo"].map(codes))
     df = df[df["geo"].isin(["IT", *REGIONS, *PROVINCES])]
     present = set(df["geo"])
-    copies = [df[df["geo"] == region].assign(geo=province)
-              for province, region in _SAME.items() if province not in present and region in present]
+    copies = [df[df["geo"] == there].assign(geo=missing)
+              for province, region in _SAME.items() for there, missing in [(region, province), (province, region)]
+              if missing not in present and there in present]
     # Senza altre province il dataset è solo regionale: non c'è nulla da completare.
     return pd.concat([df, *copies], ignore_index=True) if present & set(PROVINCES) else df.reset_index(drop=True)

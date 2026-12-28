@@ -81,6 +81,11 @@ def test_shares_of_gdp_always_have_an_amount_in_euro():
             assert "€" in FULL[ind.deflate].unit and not FULL[ind.deflate].real
 
 
+def test_totals_are_never_compared_as_averages():
+    assert FULL["saldo_migratorio"].is_level and FULL["popolazione"].is_level
+    assert not FULL["disoccupazione"].is_level and not FULL["paga_media"].is_level
+
+
 def test_manual_values_and_declared_breaks(tmp_path):
     store = Store(tmp_path / "t.db")
     assert update([FULL["sbarchi"]], store, FakeClient(None))[0].status == "ok"
@@ -118,6 +123,12 @@ def test_istat_drops_macro_areas_and_completes_autonomous_provinces():
     rows = "".join(f"f,A,{g},TFR,,2025,1.1,\n" for g in ("IT", "ITC", "ITC1", "ITC11", "ITDA", "ITD1"))
     df = istat.parse((ISTAT_HEAD + rows).encode(), CATALOG["t_fecondita"])
     assert list(df["geo"]) == ["IT", "ITC1", "ITC11", "ITD1", "ITD10"]
+
+
+def test_istat_completes_autonomous_regions_from_provinces():
+    rows = "".join(f"f,A,{g},TFR,,2025,1.1,\n" for g in ("IT", "ITD20", "ITC45"))
+    df = istat.parse((ISTAT_HEAD + rows).encode(), CATALOG["t_fecondita"])
+    assert set(df["geo"]) == {"IT", "ITC45", "ITD20", "ITD2"}
 
 
 def test_istat_refuses_duplicates():

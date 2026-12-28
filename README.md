@@ -26,12 +26,14 @@ Lo stesso pulsante serve per aggiornare i dati senza aspettare il lunedì.
 | Confronto tra anni | Due anni a scelta per qualsiasi territorio: differenza, crescita o diminuzione, miglioramento o peggioramento |
 | Regioni e province | Tutte le regioni, tutte le province (anche di una sola regione) o solo i territori scelti |
 | Spesa pubblica | Le dieci funzioni di spesa, con pensioni, energia, università: in % del PIL, su 100 € di spesa, in euro o per abitante |
-| Rapporti | Il peso di una voce su un'altra a scelta: pensioni sul PIL, istruzione sulle pensioni, sanità per abitante... |
+| Analisi: Rapporti | Il peso di una voce su un'altra a scelta: pensioni sul PIL, istruzione sulle pensioni, sanità per abitante... |
 | Migrazioni | Partenze e rientri, anche per età; sbarchi, irregolari individuati, rimpatri, asilo, permessi, cittadinanze |
 | Italia ed Europa | Italia, UE, Germania, Francia e Spagna |
 | Dati mensili | Debito pubblico e disoccupazione, mese per mese |
+| Analisi: Relazioni | Grafico a punti tra due indicatori, per provincia o regione, con la correlazione dentro ogni area del Paese |
+| Analisi: Previsioni | Popolazione, nascite ed età fino al 2100, con e senza migrazioni |
 | Criteri | Come nascono i giudizi migliora / peggiora / non valutato, modificabili da chi usa la pagina |
-| Dati e fonti | Download in CSV, stato e link di ogni fonte |
+| Fonti | Download in CSV, stato e link di ogni fonte |
 
 In Panoramica e Confronto si sceglie quali indicatori seguire; la scelta resta nel browser. Ogni valore cita la fonte con il link alla tabella ufficiale e all'indirizzo esatto dei dati usati.
 
@@ -42,7 +44,7 @@ Ogni grafico si salva in PNG con l'icona della fotocamera. L'indirizzo cambia co
 | Fonte | Usata per | Accesso |
 |---|---|---|
 | [Eurostat](https://ec.europa.eu/eurostat) | Serie nazionali ed europee; popolazione, PIL, istruzione e povertà dei territori | API Statistics (JSON-stat) |
-| [ISTAT](https://esploradati.istat.it) | Demografia e lavoro di regioni e province, disoccupazione mensile | Web service SDMX |
+| [ISTAT](https://esploradati.istat.it) | Demografia, lavoro, paghe e Bes dei territori (salute, scuola, sicurezza, ambiente), disoccupazione mensile | Web service SDMX |
 | [Ministero dell'Interno](https://www.interno.gov.it) | Migranti sbarcati per anno | Inserito a mano in `indicators.yml` (la fonte è un PDF): **da aggiornare ogni gennaio** |
 | [Banca d'Italia](https://www.bancaditalia.it/statistiche/basi-dati/bds/) | Debito pubblico mensile | Export della Base Dati Statistica |
 
@@ -87,6 +89,9 @@ WHERE indicator = 'nascite' AND geo = 'IT' AND a.period = '2015' AND b.period = 
 
 ## Leggere bene i confronti
 
+- **Euro correnti o reali**: il menu in alto converte tutti gli importi ai prezzi dell'ultimo anno con l'indice IPCA. Per i territori si usa l'indice nazionale, perché quello locale non è disponibile per tutte le province.
+- **Variazione minima**: sotto metà della variazione annua tipica dell'indicatore (mediana) la pagina non dà giudizi. La soglia si cambia in Criteri. È una regola pratica, non un test statistico.
+- **Distanza**: per l'Italia è rispetto all'UE, per i territori rispetto all'Italia. Non compare per i totali e per gli indici con base 100.
 - **PIL**: per confrontare gli anni usa quello reale; quello nominale include l'inflazione.
 - **Cambi di metodo**: se la fonte segnala un'interruzione nella serie, la pagina lo indica. ISTAT non sempre la riporta nei dati scaricati.
 - **Revisioni**: le fonti correggono anche gli anni passati, e ogni aggiornamento riscarica la serie completa.
