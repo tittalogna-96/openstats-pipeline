@@ -17,9 +17,12 @@ test("numeri all'italiana", () => {
 test("variazioni e giudizio", () => {
   assert.equal(A.change(400, 300, births), -25);
   assert.equal(A.changeText(136.7 - 134.3, debt), "+2,4 p.p.");
-  assert.equal(A.verdict(2.4, debt), "Peggiora");
-  assert.equal(A.verdict(0.04, debt), "Stabile");
-  assert.equal(A.verdict(-3, births), "In calo");
+  assert.equal(A.verdict(134.3, 136.7, debt), "Peggiora");
+  assert.equal(A.trend(134.3, 136.7, debt), "In crescita");
+  assert.equal(A.verdict(134.3, 134.34, debt), "Stabile");
+  assert.equal(A.verdict(400, 300, births), "Non valutato");
+  assert.equal(A.trend(400, 300, births), "In diminuzione");
+  assert.equal(A.verdict(null, 3, debt), "n.d.");
   assert.equal(A.change(null, 3, debt), null);
 });
 test("gli anni mancanti non producono variazioni", () => {
@@ -33,4 +36,15 @@ test("interruzioni solo dentro il periodo", () => {
 test("crescita media e anni in comune", () => {
   assert.ok(Math.abs(A.averageGrowth(100, 121, 2) - 10) < 1e-9);
   assert.deepEqual(A.commonYears(debt, ["IT", "DE"], "2000"), ["2023", "2025"]);
+});
+test("obiettivo: conta la distanza, non la direzione", () => {
+  const inflation = { unit: "%", decimals: 1, change: "points", good: 2 };
+  assert.equal(A.verdict(8.7, 5.9, inflation), "Migliora");
+  assert.equal(A.verdict(0.2, 1.6, inflation), "Migliora");
+  assert.equal(A.verdict(1.1, 3.5, inflation), "Peggiora");
+  assert.equal(A.verdict(1.6, 2.4, inflation), "Stabile");
+});
+test("differenza assoluta e percentuale", () => {
+  assert.equal(A.difference(485.8, 355.4, births), "−130,4 migliaia (−26,8%)");
+  assert.equal(A.difference(134.3, 136.7, debt), "+2,4 p.p.");
 });

@@ -22,13 +22,37 @@
   const changeUnit = ind => ind.change === "percent" ? "%" : ind.unit.startsWith("%") ? " p.p." : " " + ind.unit;
   const changeText = (d, ind) => missing(d) ? "n.d." : number(d, changeDecimals(ind), true) + changeUnit(ind);
 
-  // Giudizio sul valore arrotondato, cioè su quello che si legge a schermo.
-  function verdict(d, ind) {
+  // Tutti i giudizi usano i valori arrotondati, cioè quelli che si leggono a schermo.
+  function trend(a, b, ind) {
+    const d = change(a, b, ind);
     if (missing(d)) return "n.d.";
     const r = round(d, changeDecimals(ind));
-    if (r === 0) return "Stabile";
-    if (ind.good === "neutral") return r > 0 ? "In aumento" : "In calo";
-    return (r > 0) === (ind.good === "up") ? "Migliora" : "Peggiora";
+    return r > 0 ? "In crescita" : r < 0 ? "In diminuzione" : "Stabile";
+  }
+  // `good`: up o down = direzione positiva; numero = obiettivo a cui avvicinarsi; neutral = nessun giudizio.
+  function verdict(a, b, ind) {
+    const t = trend(a, b, ind);
+    if (t === "n.d.") return t;
+    if (ind.good === "neutral") return "Non valutato";
+    if (typeof ind.good === "number") {
+      const gap = v => round(Math.abs(round(v, ind.decimals) - ind.good), ind.decimals);
+      return gap(b) === gap(a) ? "Stabile" : gap(b) < gap(a) ? "Migliora" : "Peggiora";
+    }
+    if (t === "Stabile") return t;
+    return (t === "In crescita") === (ind.good === "up") ? "Migliora" : "Peggiora";
+  }
+  // Differenza tra due periodi: assoluta e, per le quantità, anche in percentuale.
+  function difference(a, b, ind) {
+    const d = change(a, b, ind);
+    if (missing(d)) return "n.d.";
+    if (ind.change !== "percent") return changeText(d, ind);
+    return `${number(b - a, ind.decimals, true)} ${ind.unit} (${changeText(d, ind)})`;
+  }
+  function criterion(ind) {
+    if (ind.why) return ind.why;
+    if (ind.good === "up") return "Un valore più alto è considerato un miglioramento.";
+    if (ind.good === "down") return "Un valore più basso è considerato un miglioramento.";
+    return "Non valutato: una crescita o una diminuzione non è di per sé positiva o negativa.";
   }
 
   const points = (ind, geo) => ind.series[geo] || [];
@@ -52,6 +76,6 @@
     return points(ind, geos[0]).map(p => p[0]).filter(y => y >= from && geos.every(g => valueAt(ind, g, y) !== null));
   }
 
-  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, verdict, points, valueAt, last, breaks, yearlyChange, averageGrowth, commonYears };
+  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, trend, verdict, difference, criterion, points, valueAt, last, breaks, yearlyChange, averageGrowth, commonYears };
   if (typeof module !== "undefined") module.exports = api; else root.A = api;
 })(this);

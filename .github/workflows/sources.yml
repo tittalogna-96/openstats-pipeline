@@ -5,7 +5,7 @@ on:
     branches-ignore: [main]
     paths: [indicators.yml, "openstats/**", .github/workflows/sources.yml]
 permissions:
-  contents: read
+  contents: write # per salvare site/data.js nel ramo
 jobs:
   sources:
     runs-on: ubuntu-latest
@@ -17,7 +17,11 @@ jobs:
           python-version: "3.13"
       - run: pip install -r requirements.txt
       - run: python -m openstats
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dati
-          path: site/data.js
+      - name: Salva i dati nel ramo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data.js
+          git commit -m "Aggiorna i dati"
+          git pull --rebase
+          git push

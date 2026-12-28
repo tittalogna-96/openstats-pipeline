@@ -1,23 +1,27 @@
 // La pagina: ogni vista è descritta dall'indirizzo (#confronto?i=debito_pil&a=2015&b=2025),
 // quindi si può salvare o condividere così com'è.
 (function () {
-  const D = window.OPENSTATS || { indicators: [], names: {}, countries: [], regions: [] };
+  const D = window.OPENSTATS || { indicators: [], names: {}, countries: [], regions: [], provinces: {} };
   const ready = D.indicators.filter(i => i.series.IT);
   const byId = Object.fromEntries(ready.map(i => [i.id, i]));
   const main = document.getElementById("main");
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const nome = g => D.names[g] || g;
+  const isProvince = g => g in D.provinces;
+  const title = g => isProvince(g) ? `Provincia di ${nome(g)}` : nome(g);
+  const byName = (x, y) => nome(x).localeCompare(nome(y), "it");
   const scope = s => ready.filter(i => i.scope === s);
   const day = iso => iso ? new Date(iso).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" }) : "mai";
   const month = p => p.length > 4 ? `${p.slice(5)}/${p.slice(0, 4)}` : p;
 
-  const PAGES = [["panoramica", "Panoramica", overview], ["confronto", "Confronto tra anni", compare], ["europa", "Italia ed Europa", europe],
-    ["regioni", "Regioni", regions], ["mensili", "Dati mensili", monthly], ["dati", "Dati e fonti", data]];
+  const PAGES = [["panoramica", "Panoramica", overview], ["confronto", "Confronto tra anni", compare], ["territori", "Regioni e province", territories],
+    ["europa", "Italia ed Europa", europe], ["mensili", "Dati mensili", monthly], ["dati", "Dati e fonti", data]];
 
   // ------------------------------------------------------------- indirizzo
   function route() {
-    const [page, query] = location.hash.slice(1).split("?");
+    const [asked, query] = location.hash.slice(1).split("?");
+    const page = asked === "regioni" ? "territori" : asked;
     return { page: PAGES.some(p => p[0] === page) ? page : "panoramica", q: new URLSearchParams(query || "") };
   }
   function set(changes) {
@@ -36,12 +40,46 @@
     return `<label>Indicatore<select data-key="i">${themes.map(t =>
       `<optgroup label="${esc(t)}">${options(items.filter(i => i.theme === t).map(i => [i.id, i.name]), chosen)}</optgroup>`).join("")}</select></label>`;
   }
-  const tone = (d, ind) => ({ Migliora: "good", Peggiora: "bad" })[A.verdict(d, ind)] || "flat";
+  function territorySelect(key, label, chosen, first) {
+    const group = (name, list) => list.length ? `<optgroup label="${esc(name)}">${options(list.map(g => [g, nome(g)]), chosen)}</optgroup>` : "";
+    return `<label>${label}<select data-key="${key}">${first || `<option value="IT"${chosen === "IT" ? " selected" : ""}>Italia intera</option>`}${group("Regioni", [...D.regions].sort(byName))}${[...D.regions].sort(byName).map(r =>
+      group(`Province: ${nome(r)}`, Object.keys(D.provinces).filter(p => D.provinces[p] === r).sort(byName))).join("")}</select></label>`;
+  }
+  const TONES = { Migliora: "good", Peggiora: "bad" }, ARROWS = { "In crescita": "▲ ", "In diminuzione": "▼ " };
+  const tone = (a, b, ind) => TONES[A.verdict(a, b, ind)] || "flat";
+  const trend = (a, b, ind) => { const t = A.trend(a, b, ind); return (ARROWS[t] || "") + t; };
+  const badge = (a, b, ind) => `<span class="${tone(a, b, ind)}">${A.verdict(a, b, ind)}</span>`;
   const card = (name, value, extra = "") => `<div class="card"><span class="name">${name}</span><span class="value">${value}</span>${extra}</div>`;
-  const source = ind => `<p class="source">Fonte: ${esc(ind.source)}, dataset ${esc(ind.dataset)}, scaricato il ${day(ind.fetched)}. ${esc(ind.note)}</p>`;
+  const ext = (href, text, label) => `<a href="${esc(href)}" target="_blank" rel="noopener"${label ? ` aria-label="${esc(label)}"` : ""}>${esc(text)}</a>`;
+  // Il dataset da citare: quello provinciale, se separato, quando si guardano province.
+  const cited = (ind, geos) => ind.sources.length < 2 ? ind.sources : geos.every(isProvince) ? [ind.sources[1]] : geos.some(isProvince) ? ind.sources : [ind.sources[0]];
+  const sourceLink = (ind, geos) => { const s = cited(ind, geos)[0]; return ext(s.page, s.name, `Fonte di ${ind.name}: ${s.name}, dataset ${s.dataset}`); };
+  const source = (ind, geos = ["IT"]) => `<p class="source"><strong>Fonte:</strong> ${cited(ind, geos).map(s => `${ext(s.page, `${s.name}, dataset ${s.dataset}`)} (${ext(s.data, "dati originali", `Dati originali del dataset ${s.dataset}`)})`).join("; ")}. Scaricato il ${day(ind.fetched)}.${ind.note ? " " + esc(ind.note) : ""}</p>`;
+  const criterion = ind => `<p class="source"><strong>Valutazione:</strong> ${esc(A.criterion(ind))}</p>`;
   function breakNotice(ind, geos, from, to) {
     const found = geos.map(g => [g, A.breaks(ind, g, from, to)]).filter(x => x[1].length);
-    return found.length ? `<p class="notice"><strong>Attenzione al confronto.</strong> La fonte segnala un cambio di metodo: ${found.map(([g, y]) => `${esc(nome(g))} ${y.join(", ")}`).join("; ")}.</p>` : "";
+    if (!found.length) return "";
+    const years = [...new Set(found.flatMap(x => x[1]))].sort();
+    const text = found.length > 5 ? `${years.join(", ")}, per ${found.length} territori` : found.map(([g, y]) => `${esc(nome(g))} ${y.join(", ")}`).join("; ");
+    return `<p class="notice"><strong>Attenzione al confronto.</strong> La fonte segnala un cambio di metodo: ${text}.</p>`;
+  }
+  // Indicatori da seguire: la scelta resta in questo browser.
+  const MEMORY = "openstats.nascosti";
+  let hidden = new Set();
+  try { hidden = new Set(JSON.parse(localStorage.getItem(MEMORY) || "[]")); } catch { /* memoria non disponibile */ }
+  const itemsFor = g => g === "IT" ? scope("europa") : scope("territori").filter(i => i.series[g]);
+  const followed = g => itemsFor(g).filter(i => !hidden.has(i.id));
+  function chooser(g) {
+    const items = itemsFor(g), on = items.filter(i => !hidden.has(i.id)).length;
+    return `<details class="chooser"${chooser.open ? " open" : ""}><summary>Scegli gli indicatori da seguire (${on} su ${items.length})</summary><div class="panel">
+      <p><button type="button" data-all="1">Tutti</button> <button type="button" data-all="0">Nessuno</button></p>${[...new Set(items.map(i => i.theme))].map(t =>
+      `<fieldset><legend>${esc(t)}</legend>${items.filter(i => i.theme === t).map(i => `<label class="chip"><input type="checkbox" data-follow="${i.id}"${hidden.has(i.id) ? "" : " checked"}>${esc(i.name)}</label>`).join("")}</fieldset>`).join("")}</div></details>`;
+  }
+  function bindChooser(g) {
+    const save = () => { try { localStorage.setItem(MEMORY, JSON.stringify([...hidden])); } catch { /* vale solo per questa visita */ } render(false); };
+    main.querySelector(".chooser").ontoggle = e => { chooser.open = e.target.open; };
+    main.querySelectorAll("[data-follow]").forEach(e => e.onchange = () => { e.checked ? hidden.delete(e.dataset.follow) : hidden.add(e.dataset.follow); save(); });
+    main.querySelectorAll("[data-all]").forEach(e => e.onclick = () => { for (const i of itemsFor(g)) e.dataset.all === "1" ? hidden.delete(i.id) : hidden.add(i.id); save(); });
   }
   function table(ind, geos, from) {
     const periods = [...new Set(geos.flatMap(g => A.points(ind, g).map(p => p[0])))].filter(p => p >= from).sort().reverse();
@@ -58,6 +96,8 @@
 
   // ---------------------------------------------------------------- grafici
   const narrow = () => main.clientWidth < 600;
+  // La fonte sta dentro al grafico, così resta anche nell'immagine salvata.
+  const heading = (ind, geos, name = ind.name) => ({ text: `<b>${esc(name)}</b><br>Fonte: ${esc(cited(ind, geos).map(s => `${s.name}, ${s.dataset}`).join(" e "))}`, x: 0, xref: "paper", xanchor: "left", y: 1, yref: "container", yanchor: "top", pad: { t: 6 }, font: { size: 12, color: css("--muted") } });
   function plot(id, traces, layout) {
     const axis = { gridcolor: css("--grid"), linecolor: css("--axis"), zerolinecolor: css("--axis"), automargin: true, fixedrange: true };
     const base = {
@@ -76,7 +116,7 @@
     return { tickformat: "d", dtick: Math.max(1, Math.ceil(span / (narrow() ? 5 : 12))), tick0: Math.max(...n) };
   }
   // lines: [{geo, pts: [[periodo, valore]]}]; il colore dipende dal territorio, non dal filtro.
-  function lineChart(id, lines, order, unit, decimals, marks = []) {
+  function lineChart(id, lines, order, unit, decimals, text, marks = []) {
     const color = g => css(`--s${order.indexOf(g) % 5 + 1}`);
     const isMonth = lines[0].pts[0][0].length > 4;
     const traces = lines.map(({ geo, pts }) => ({ x: pts.map(p => isMonth ? p[0] + "-01" : +p[0]), y: pts.map(p => p[1]), name: nome(geo), mode: "lines",
@@ -94,61 +134,142 @@
         annotations.push({ x: +l.pts.at(-1)[0], y: previous, text: nome(l.geo), showarrow: false, xanchor: "left", xshift: 8, font: { color: css("--ink"), size: 12 } });
       }
     }
-    plot(id, traces, { height: 400, showlegend: many, annotations, margin: { l: 8, r: annotations.length ? 110 : 20, t: many ? 48 : 24, b: 8 },
+    plot(id, traces, { title: text, height: 440, showlegend: many, annotations, margin: { l: 8, r: annotations.length ? 130 : 20, t: many ? (narrow() ? 130 : 90) : 64, b: 8 },
       xaxis: isMonth ? { type: "date", hoverformat: "%m/%Y" } : yearAxis(lines.flatMap(l => l.pts.map(p => p[0]))), yaxis: { title: { text: unit } } });
   }
-  function ranking(id, rows, unit, decimals) {
+  function ranking(id, rows, unit, decimals, text, signed = false) {
     rows = rows.filter(r => !A.missing(r[1])).sort((a, b) => a[1] - b[1]);
     plot(id, [{ type: "bar", orientation: "h", x: rows.map(r => r[1]), y: rows.map(r => nome(r[0])), cliponaxis: false, textposition: "outside",
-      text: rows.map(r => A.number(r[1], decimals)), textfont: { color: css("--ink") }, hovertemplate: "%{y}: %{text}<extra></extra>",
+      text: rows.map(r => A.number(r[1], decimals, signed)), textfont: { color: css("--ink") }, hovertemplate: "%{y}: %{text}<extra></extra>",
       marker: { cornerradius: 4, color: rows.map(r => css(r[0] === "IT" ? "--s1" : "--rest")) } }],
-    { height: Math.max(180, 26 * rows.length + 60), hovermode: "closest", bargap: 0.25, margin: { l: 8, r: 56, t: 12, b: 8 },
-      xaxis: { showgrid: true, title: { text: unit }, separatethousands: true }, yaxis: { showgrid: false } });
+    { title: text, height: 26 * rows.length + 130, hovermode: "closest", bargap: 0.25, margin: { l: 8, r: 56, t: 52, b: 8 },
+      xaxis: { showgrid: true, title: { text: unit }, separatethousands: true }, yaxis: { showgrid: false, type: "category" } });
   }
 
   // ------------------------------------------------------------------ viste
-  function overview() {
-    const items = scope("europa");
-    const themes = [...new Set(items.map(i => i.theme))];
-    main.innerHTML = `<h1>Come sta l'Italia</h1><p class="lead">L'ultimo dato ufficiale di ogni indicatore, la variazione sull'anno prima e l'andamento degli ultimi 15 anni. Scegline uno per confrontarlo con il passato.</p>` +
-      themes.map(t => `<h2>${esc(t)}</h2><div class="cards">${items.filter(i => i.theme === t).map(ind => {
-        const [year, value] = A.last(ind, "IT"), before = String(year - 1);
-        const d = A.change(A.valueAt(ind, "IT", before), value, ind);
-        const target = link("confronto", { i: ind.id, a: String(Math.max(+A.points(ind, "IT")[0][0], year - 10)), b: year });
-        return `<a class="card" href="${target}"><span class="name">${esc(ind.name)}, ${year}</span><span class="value">${A.number(value, ind.decimals)}${ind.unit === "%" ? "%" : ` <small>${esc(ind.unit)}</small>`}</span>` +
-          (d === null ? "" : `<span class="delta ${tone(d, ind)}">${A.changeText(d, ind)} sul ${before}</span>`) + spark(A.points(ind, "IT").slice(-15).map(p => p[1])) + `</a>`;
-      }).join("")}</div>`).join("") + `<p class="source">Verde: miglioramento. Rosso: peggioramento. Grigio: stabile, oppure senza una direzione buona o cattiva, come la popolazione.</p>`;
+  const known = g => g === "IT" || D.regions.includes(g) || isProvince(g);
+  const place = q => known(q.get("t")) ? q.get("t") : "IT";
+  function yearsOf(items, g) {
+    const count = {};
+    for (const i of items) for (const [y] of A.points(i, g)) count[y] = (count[y] || 0) + 1;
+    const years = Object.keys(count).sort(), most = Math.max(...Object.values(count));
+    // L'anno più recente con quasi tutti gli indicatori: alcuni escono in ritardo.
+    return { years, recent: years.filter(y => count[y] >= 0.75 * most).at(-1) };
+  }
+  // Coppia di anni valida: il secondo sempre dopo il primo, di norma a dieci anni di distanza.
+  function pair(q, years, recent) {
+    const b = years.includes(q.get("b")) && q.get("b") > years[0] ? q.get("b") : recent;
+    const before = years.filter(y => y < b);
+    return { b, before, a: before.includes(q.get("a")) ? q.get("a") : before.includes(String(b - 10)) ? String(b - 10) : before[0] };
+  }
+  const yearList = list => list.map(y => [y, y]).reverse();
+  const tally = (rows, ind) => { // rows: [[valore a, valore b, indicatore]]
+    const n = f => rows.filter(f).length, v = name => n(r => A.verdict(r[0], r[1], r[2] || ind) === name), t = name => n(r => A.trend(r[0], r[1], r[2] || ind) === name);
+    return { better: v("Migliora"), worse: v("Peggiora"), up: t("In crescita"), down: t("In diminuzione"), flat: t("Stabile"), none: t("n.d.") };
+  };
+  const plural = (n, one, many) => `<strong>${n}</strong> ${n === 1 ? one : many}`;
+
+  function overview(q) {
+    const g = place(q), items = followed(g), all = itemsFor(g);
+    const rows = items.map(i => { const [y, v] = A.last(i, g); return [A.valueAt(i, g, String(y - 1)), v, i]; }), n = tally(rows);
+    main.innerHTML = `<h1>${g === "IT" ? "Come sta l'Italia" : `${esc(title(g))} in sintesi`}</h1>
+      <p class="lead">Ultimo dato ufficiale di ogni indicatore a confronto con l'anno prima: ${plural(n.better, "migliora", "migliorano")}, ${plural(n.worse, "peggiora", "peggiorano")}. Scegline uno per confrontarlo con il passato.</p>
+      <div class="filters">${territorySelect("t", "Territorio", g)}</div>${chooser(g)}` +
+      (items.length ? "" : `<p>${all.length ? "Nessun indicatore selezionato." : "Non ci sono ancora dati per questo territorio."}</p>`) +
+      [...new Set(items.map(i => i.theme))].map(t => `<h2>${esc(t)}</h2><div class="cards">${items.filter(i => i.theme === t).map(ind => {
+        const [year, value] = A.last(ind, g), before = String(year - 1), old = A.valueAt(ind, g, before), italy = A.valueAt(ind, "IT", year);
+        const to = link("confronto", { t: g, i: ind.id, a: String(Math.max(+A.points(ind, g)[0][0], year - 10)), b: year });
+        const average = g !== "IT" && italy !== null && !ind.level ? `<span class="delta flat">Italia: ${esc(A.withUnit(italy, ind))}</span>` : "";
+        return `<div class="card link"><a class="name" href="${to}">${esc(ind.name)}, ${year}</a><span class="value">${A.number(value, ind.decimals)}${ind.unit === "%" ? "%" : ` <small>${esc(ind.unit)}</small>`}</span>` +
+          (old === null ? "" : `<span class="delta ${tone(old, value, ind)}">${ARROWS[A.trend(old, value, ind)] || ""}${esc(A.changeText(A.change(old, value, ind), ind))} sul ${before}${ind.good === "neutral" ? "" : `, ${A.verdict(old, value, ind).toLowerCase()}`}</span>`) + average +
+          spark(A.points(ind, g).slice(-15).map(p => p[1])) + `<span class="cite">Fonte: ${sourceLink(ind, [g])}</span></div>`;
+      }).join("")}</div>`).join("") + `<p class="source">Le frecce indicano crescita o diminuzione. Verde: la situazione migliora. Rosso: peggiora. Grigio: stabile o non valutata.</p>`;
+    bindChooser(g);
   }
 
   function compare(q) {
-    const items = scope("europa");
-    const count = {};
-    for (const i of items) for (const [y] of A.points(i, "IT")) count[y] = (count[y] || 0) + 1;
-    const years = Object.keys(count).sort(), most = Math.max(...Object.values(count));
-    // L'anno più recente con quasi tutti gli indicatori: alcuni escono in ritardo.
-    const recent = years.filter(y => count[y] >= 0.8 * most).at(-1);
-    const b = years.includes(q.get("b")) && q.get("b") > years[0] ? q.get("b") : recent;
-    const before = years.filter(y => y < b);
-    const a = before.includes(q.get("a")) ? q.get("a") : before.includes(String(b - 10)) ? String(b - 10) : before[0];
-    const ind = items.find(i => i.id === q.get("i")) || byId.pil_reale || items[0];
-    const va = A.valueAt(ind, "IT", a), vb = A.valueAt(ind, "IT", b), d = A.change(va, vb, ind);
-    const pts = A.points(ind, "IT").filter(p => p[0] >= a && p[0] <= b), steps = A.yearlyChange(ind, "IT", a, b);
-    const rows = items.map(i => { const x = A.valueAt(i, "IT", a), y = A.valueAt(i, "IT", b); return { i, x, y, d: A.change(x, y, i) }; });
-    const tally = v => rows.filter(r => A.verdict(r.d, r.i) === v).length;
-    const yearList = list => list.map(y => [y, y]).reverse();
-    main.innerHTML = `<h1>${a} e ${b} a confronto</h1><p class="lead">Nel periodo ${tally("Migliora")} indicatori migliorano e ${tally("Peggiora")} peggiorano. Gli altri sono stabili, senza una direzione buona o cattiva, oppure privi del dato di uno dei due anni.</p>
-      <div class="filters">${select("a", "Dal", yearList(before), a)}${select("b", "Al", yearList(years.slice(1)), b)}${indicatorSelect(items, ind.id)}</div>
-      <h2>${esc(ind.name)}</h2>${breakNotice(ind, ["IT"], a, b)}
-      <div class="cards stats">${card(a, A.withUnit(va, ind))}${card(b, A.withUnit(vb, ind))}${card("Variazione", `<span class="${tone(d, ind)}">${A.changeText(d, ind)}</span>`)}${ind.change === "percent"
-        ? card("Media annua", A.missing(A.averageGrowth(va, vb, b - a)) ? "n.d." : A.number(A.averageGrowth(va, vb, b - a), 1, true) + "%") : card("Lettura", A.verdict(d, ind))}</div>
+    const g = place(q), all = itemsFor(g);
+    if (!all.length) { main.innerHTML = `<h1>${esc(title(g))}</h1><div class="filters">${territorySelect("t", "Territorio", g)}</div><p>Non ci sono ancora dati per questo territorio.</p>`; return; }
+    const { years, recent } = yearsOf(all, g), { a, b, before } = pair(q, years, recent);
+    const ind = all.find(i => i.id === q.get("i")) || all.find(i => ["pil_reale", "t_occupazione"].includes(i.id)) || all[0];
+    const va = A.valueAt(ind, g, a), vb = A.valueAt(ind, g, b), growth = A.averageGrowth(va, vb, b - a);
+    const pts = A.points(ind, g).filter(p => p[0] >= a && p[0] <= b), steps = A.yearlyChange(ind, g, a, b);
+    const rows = followed(g).map(i => [A.valueAt(i, g, a), A.valueAt(i, g, b), i]), n = tally(rows);
+    main.innerHTML = `<h1>${esc(g === "IT" ? "Italia" : title(g))}: ${a} e ${b} a confronto</h1>
+      <p class="lead">Tra i due anni ${plural(n.better, "indicatore migliora", "indicatori migliorano")} e ${plural(n.worse, "peggiora", "peggiorano")}. ${plural(n.up, "valore è in crescita", "valori sono in crescita")}, ${plural(n.down, "è in diminuzione", "sono in diminuzione")}.${n.none ? ` Per ${n.none} manca il dato di uno dei due anni.` : ""}</p>
+      <div class="filters">${territorySelect("t", "Territorio", g)}${select("a", "Dal", yearList(before), a)}${select("b", "Al", yearList(years.slice(1)), b)}</div>${chooser(g)}
+      <h2>Tutti gli indicatori</h2><div class="panel scroll"><table><thead><tr><th>Indicatore</th><th class="num">${a}</th><th class="num">${b}</th><th class="num">Differenza</th><th>Andamento</th><th>Situazione</th><th>Fonte</th></tr></thead><tbody>${rows.map(([x, y, i]) =>
+        `<tr><td><a href="${link("confronto", { t: g, i: i.id, a, b })}" data-detail>${esc(i.name)}</a>${A.breaks(i, g, a, b).length ? " *" : ""}</td><td class="num">${esc(A.withUnit(x, i))}</td><td class="num">${esc(A.withUnit(y, i))}</td><td class="num">${esc(A.difference(x, y, i))}</td><td class="nowrap">${trend(x, y, i)}</td><td>${badge(x, y, i)}</td><td>${sourceLink(i, [g])}</td></tr>`).join("")}</tbody></table></div>
+      <p class="source">* Metodo di rilevazione cambiato nel periodo: confronto meno preciso.</p>
+      <h2 id="dettaglio" tabindex="-1">Dettaglio: ${esc(ind.name)}</h2><div class="filters">${indicatorSelect(all, ind.id)}</div>${breakNotice(ind, [g], a, b)}
+      <div class="cards stats">${card(a, esc(A.withUnit(va, ind)))}${card(b, esc(A.withUnit(vb, ind)))}${card("Differenza", esc(A.difference(va, vb, ind)))}${card("Andamento", trend(va, vb, ind))}${card("Situazione", badge(va, vb, ind))}${ind.change === "percent" && growth !== null ? card("Media annua", A.number(growth, 1, true) + "%") : ""}</div>
       ${pts.length > 1 ? `<div class="panel"><div id="c1"></div></div>` : `<p>Non ci sono abbastanza dati per questo periodo.</p>`}
-      ${steps.length ? `<h2>Variazione anno su anno</h2><div class="panel"><div id="c2"></div></div>` : ""}${source(ind)}
-      <h2>Tutti gli indicatori</h2><div class="panel scroll"><table><thead><tr><th>Indicatore</th><th class="num">${a}</th><th class="num">${b}</th><th class="num">Variazione</th><th>Lettura</th></tr></thead><tbody>${rows.map(r =>
-        `<tr><td><a href="${link("confronto", { i: r.i.id, a, b })}">${esc(r.i.name)}</a>${A.breaks(r.i, "IT", a, b).length ? " *" : ""}</td><td class="num">${esc(A.withUnit(r.x, r.i))}</td><td class="num">${esc(A.withUnit(r.y, r.i))}</td><td class="num">${esc(A.changeText(r.d, r.i))}</td><td class="${tone(r.d, r.i)}">${A.verdict(r.d, r.i)}</td></tr>`).join("")}</tbody></table></div>
-      <p class="source">* Metodo di rilevazione cambiato nel periodo: confronto meno preciso.</p>`;
-    if (pts.length > 1) lineChart("c1", [{ geo: "IT", pts }], ["IT"], ind.unit, ind.decimals, [a, b]);
+      ${steps.length ? `<div class="panel"><div id="c2"></div></div>` : ""}${criterion(ind)}${source(ind, [g])}`;
+    if (pts.length > 1) lineChart("c1", [{ geo: g, pts }], [g], ind.unit, ind.decimals, heading(ind, [g], `${ind.name}, ${nome(g)}`), [a, b]);
     if (steps.length) plot("c2", [{ type: "bar", x: steps.map(s => +s[0]), y: steps.map(s => s[1]), marker: { color: css("--s1"), cornerradius: 4 }, hovertemplate: `%{y:+,.${A.changeDecimals(ind)}f}<extra></extra>` }],
-      { height: 260, bargap: 0.3, xaxis: yearAxis(steps.map(s => s[0])), yaxis: { title: { text: A.changeUnit(ind).trim() } } });
+      { title: heading(ind, [g], "Variazione rispetto all'anno prima"), height: 300, bargap: 0.3, margin: { l: 8, r: 24, t: 60, b: 8 }, xaxis: yearAxis(steps.map(s => s[0])), yaxis: { title: { text: A.changeUnit(ind).trim() } } });
+    bindChooser(g);
+    main.querySelectorAll("[data-detail]").forEach(e => e.onclick = event => {
+      event.preventDefault();
+      history.replaceState(null, "", e.getAttribute("href"));
+      render(false);
+      document.getElementById("dettaglio").scrollIntoView();
+      document.getElementById("dettaglio").focus({ preventScroll: true });
+    });
+  }
+
+  const MODES = [["regioni", "Tutte le regioni"], ["province", "Tutte le province"], ["scelti", "Solo i territori che scelgo"]];
+  function territories(q) {
+    const mode = MODES.some(m => m[0] === q.get("liv")) ? q.get("liv") : "regioni";
+    const region = D.regions.includes(q.get("reg")) ? q.get("reg") : "";
+    const chosen = (q.get("s") || "ITC45,ITE43,ITF33").split(",").filter(g => known(g) && g !== "IT");
+    const pool = mode === "regioni" ? D.regions : mode === "province" ? Object.keys(D.provinces).filter(p => !region || D.provinces[p] === region) : chosen;
+    const items = scope("territori").filter(i => pool.some(g => i.series[g]));
+    const lists = `<div class="filters">${select("liv", "Confronta", MODES, mode)}${mode === "province" ? select("reg", "Regione", [["", "Tutta Italia"], ...[...D.regions].sort(byName).map(r => [r, nome(r)])], region) : ""}
+      ${mode === "scelti" ? `${territorySelect("aggiungi", "Aggiungi un territorio", "", `<option value="">Regione o provincia</option>`)}<fieldset><legend>Territori scelti</legend>${chosen.map(g => `<button type="button" class="chip" data-remove="${g}" aria-label="Togli ${esc(title(g))}">${esc(isProvince(g) ? nome(g) + " (prov.)" : nome(g))} ✕</button>`).join("") || "Nessuno"}</fieldset>` : ""}</div>`;
+    const bind = () => {
+      main.querySelectorAll("[data-remove]").forEach(e => e.onclick = () => set({ s: chosen.filter(g => g !== e.dataset.remove).join(",") || "-" }));
+    };
+    if (!items.length) { main.innerHTML = `<h1>Regioni e province a confronto</h1>${lists}<p>${mode === "scelti" ? "Aggiungi almeno una regione o una provincia." : "Dati non ancora disponibili."}</p>`; bind(); return; }
+    const ind = items.find(i => i.id === q.get("i")) || items.find(i => i.id === "t_occupazione") || items[0];
+    const geos = pool.filter(g => ind.series[g]), absent = pool.filter(g => !ind.series[g]);
+    const { years, recent } = (() => { // anni coperti da quasi tutti i territori
+      const count = {}; for (const g of geos) for (const [y] of A.points(ind, g)) count[y] = (count[y] || 0) + 1;
+      const list = Object.keys(count).filter(y => count[y] >= 0.75 * geos.length).sort(); return { years: list, recent: list.at(-1) };
+    })();
+    const { a, b, before } = pair(q, years, recent), two = a !== undefined;
+    const rows = geos.map(g => ({ g, x: two ? A.valueAt(ind, g, a) : null, y: A.valueAt(ind, g, b) })).map(r => ({ ...r, d: A.change(r.x, r.y, ind) }));
+    const italy = { g: "IT", x: two ? A.valueAt(ind, "IT", a) : null, y: A.valueAt(ind, "IT", b) }; italy.d = A.change(italy.x, italy.y, ind);
+    const n = tally(rows.map(r => [r.x, r.y]), ind), low = v => A.missing(v) ? -Infinity : v;
+    const order = ["nome", "val", "diff"].includes(q.get("ord")) ? q.get("ord") : "val";
+    rows.sort(order === "nome" ? (p, r) => byName(p.g, r.g) : order === "val" ? (p, r) => low(r.y) - low(p.y) : (p, r) => low(r.d) - low(p.d));
+    // Con molte province il grafico mostra i dieci valori più alti e i dieci più bassi.
+    const short = rows.length > 30 && q.get("tutte") !== "1";
+    const pick = key => { const l = rows.filter(r => !A.missing(r[key])).sort((p, r) => r[key] - p[key]); return [...(short ? [...l.slice(0, 10), ...l.slice(-10)] : l), italy].filter(r => !A.missing(r[key])); };
+    const showItaly = !ind.level, bars = key => pick(key).filter(r => r.g !== "IT" || showItaly || key === "d").map(r => [r.g, r[key]]);
+    const moved = rows.filter(r => !A.missing(r.d)).sort((p, r) => r.d - p.d);
+    const lineGeos = [...new Set(["IT", ...(mode === "scelti" ? geos : [moved[0]?.g, moved.at(-1)?.g])])].filter(g => g && ind.series[g]).slice(0, 5);
+    const where = mode === "regioni" ? "regioni" : mode === "province" ? region ? `province, ${nome(region)}` : "province" : "territori scelti";
+    const base = ind.level && lineGeos.length > 1 ? A.commonYears(ind, lineGeos, "0")[0] : null;
+    const lines = lineGeos.map(geo => ({ geo, pts: A.points(ind, geo).filter(p => !base || p[0] >= base).map(p => [p[0], base ? p[1] / A.valueAt(ind, geo, base) * 100 : p[1]]) }));
+    const head = (key, text) => `<button type="button" class="sort" data-ord="${key}"${order === key ? ' aria-pressed="true"' : ' aria-pressed="false"'}>${text}${order === key ? " ↓" : ""}</button>`;
+    const row = r => `<tr${r.g === "IT" ? ' class="italy"' : ""}><td><a href="${link("confronto", { t: r.g, ...(r.g === "IT" ? {} : { i: ind.id }), ...(two ? { a, b } : {}) })}">${esc(nome(r.g))}</a></td>${mode === "regioni" ? "" : `<td>${isProvince(r.g) ? esc(nome(D.provinces[r.g])) : ""}</td>`}<td class="num">${A.number(r.x, ind.decimals)}</td><td class="num">${A.number(r.y, ind.decimals)}</td><td class="num">${esc(A.difference(r.x, r.y, ind))}</td><td class="nowrap">${trend(r.x, r.y, ind)}</td><td>${badge(r.x, r.y, ind)}</td></tr>`;
+    main.innerHTML = `<h1>Regioni e province a confronto</h1>
+      <p class="lead">${esc(ind.name)}${two ? `, dal ${a} al ${b}: ${ind.good === "neutral" ? "" : `la situazione migliora in ${plural(n.better, "territorio", "territori")} e peggiora in ${plural(n.worse, "", "")}. `}Il valore è in crescita in <strong>${n.up}</strong> e in diminuzione in <strong>${n.down}</strong>, su ${rows.length}.` : "."}</p>
+      ${lists}<div class="filters">${indicatorSelect(items, ind.id)}${two ? select("a", "Dal", yearList(before), a) : ""}${select("b", "Al", yearList(two ? years.slice(1) : years), b)}</div>
+      ${absent.length ? `<p class="notice">Dato non disponibile per: ${absent.length > 6 ? `${absent.length} territori` : absent.map(g => esc(title(g))).join(", ")}.${absent.some(isProvince) && !geos.some(isProvince) ? " Questo indicatore è pubblicato solo per regione." : ""}</p>` : ""}${two ? breakNotice(ind, geos, a, b) : ""}
+      ${rows.length > 30 ? `<label class="chip wide"><input type="checkbox" data-full${short ? "" : " checked"}>Mostra tutti i ${rows.length} territori nei grafici (altrimenti i 10 valori più alti e i 10 più bassi)</label>` : ""}
+      <div class="panel"><div id="c1"></div></div>${two && moved.length ? `<div class="panel"><div id="c2"></div></div>` : ""}
+      ${two ? `<div class="panel"><div id="c3"></div></div>${mode === "scelti" ? (geos.length > 4 ? `<p class="source">Il grafico mostra l'Italia e i primi quattro territori scelti.</p>` : "") : `<p class="source">Il grafico mostra l'Italia e i due territori con la variazione più alta e più bassa.</p>`}` : ""}
+      <h2>Tutti i valori</h2><div class="panel scroll"><table><thead><tr><th>${head("nome", "Territorio")}</th>${mode === "regioni" ? "" : "<th>Regione</th>"}<th class="num">${a || "Prima"}</th><th class="num">${head("val", b)}</th><th class="num">${head("diff", "Differenza")}</th><th>Andamento</th><th>Situazione</th></tr></thead><tbody>${row(italy)}${rows.map(row).join("")}</tbody></table></div>
+      <p class="source">Valori in: ${esc(ind.unit)}. Le province autonome di Trento e Bolzano compaiono anche tra le regioni.</p>${criterion(ind)}${source(ind, geos)}`;
+    ranking("c1", bars("y"), ind.unit, ind.decimals, heading(ind, geos, `${ind.name}, ${b} (${where})`));
+    if (two && moved.length) ranking("c2", bars("d"), A.changeUnit(ind).trim(), A.changeDecimals(ind), heading(ind, geos, `Variazione dal ${a} al ${b} (${where})`), true);
+    if (two) lineChart("c3", lines, lineGeos, base ? `indice, ${base} = 100` : ind.unit, base ? 1 : ind.decimals, heading(ind, lineGeos.length > 1 ? lineGeos.slice(1) : lineGeos, `${ind.name}, andamento nel tempo`));
+    bind();
+    main.querySelectorAll("[data-ord]").forEach(e => e.onclick = () => set({ ord: e.dataset.ord }));
+    const full = main.querySelector("[data-full]");
+    if (full) full.onchange = () => set({ tutte: full.checked ? "1" : "0" });
   }
 
   function europe(q) {
@@ -168,10 +289,10 @@
       <div class="filters">${indicatorSelect(items, ind.id)}${select("da", "Dal", years.slice(0, -1).map(v => [v, v]).reverse(), from)}
       <fieldset><legend>Territori</legend>${have.map(g => `<label class="chip"><input type="checkbox" data-geo="${g}"${shown.includes(g) ? " checked" : ""}>${esc(nome(g))}</label>`).join("")}</fieldset>
       ${ind.level ? `<label class="chip"><input type="checkbox" data-index${index ? " checked" : ""}>Confronta la crescita (base 100)</label>` : ""}</div>
-      ${breakNotice(ind, shown, from, years.at(-1))}<h2>${esc(ind.name)}</h2><div class="panel"><div id="c1"></div></div>
-      ${shown.length > 1 && y ? `<h2>Classifica ${y}</h2><div class="panel"><div id="c2"></div></div>` : ""}${source(ind)}${table(ind, shown, from)}`;
-    lineChart("c1", lines, D.countries, unit, dec);
-    if (shown.length > 1 && y) ranking("c2", lines.map(l => [l.geo, l.pts.find(p => p[0] === y)?.[1]]), unit, dec);
+      ${breakNotice(ind, shown, from, years.at(-1))}<div class="panel"><div id="c1"></div></div>
+      ${shown.length > 1 && y ? `<div class="panel"><div id="c2"></div></div>` : ""}${source(ind)}${table(ind, shown, from)}`;
+    lineChart("c1", lines, D.countries, unit, dec, heading(ind, ["IT"]));
+    if (shown.length > 1 && y) ranking("c2", lines.map(l => [l.geo, l.pts.find(p => p[0] === y)?.[1]]), unit, dec, heading(ind, ["IT"], `${ind.name}, classifica ${y}`));
     main.querySelectorAll("[data-geo]").forEach(e => e.onchange = () => {
       const t = [...main.querySelectorAll("[data-geo]:checked")].map(x => x.dataset.geo); set({ t: (t.length ? t : ["IT"]).join(",") });
     });
@@ -179,46 +300,30 @@
     if (toggle) toggle.onchange = () => set({ idx: toggle.checked ? "1" : "0" });
   }
 
-  function regions(q) {
-    const items = scope("regioni"), ind = items.find(i => i.id === q.get("i")) || byId.reg_occupazione || items[0];
-    const years = A.points(ind, "IT").map(p => p[0]), b = years.includes(q.get("b")) ? q.get("b") : years.at(-1);
-    const before = years.filter(y => y < b), a = before.includes(q.get("a")) ? q.get("a") : before[Math.max(0, before.length - 10)];
-    const have = D.regions.filter(g => ind.series[g]), geos = ["IT", ...have];
-    const pick = (k, fallback) => have.includes(q.get(k)) ? q.get(k) : have.includes(fallback) ? fallback : have[0];
-    const r1 = pick("r1", "ITC4"), r2 = pick("r2", "ITF3"), order = ["IT", ...new Set([r1, r2])];
-    const names = have.map(g => [g, nome(g)]).sort((x, y) => x[1].localeCompare(y[1], "it"));
-    main.innerHTML = `<h1>Le regioni a confronto</h1><p class="lead">Dati ISTAT per regione e per le province autonome di Trento e Bolzano.</p>
-      <div class="filters">${indicatorSelect(items, ind.id)}${select("b", "Anno", years.map(y => [y, y]).reverse(), b)}${a ? select("a", "Rispetto al", before.map(y => [y, y]).reverse(), a) : ""}</div>
-      <h2>${esc(ind.name)}, ${b}</h2><div class="panel"><div id="c1"></div></div>
-      ${a ? `<h2>Andamento nel tempo</h2><div class="filters">${select("r1", "Prima regione", names, r1)}${select("r2", "Seconda regione", names, r2)}</div><div class="panel"><div id="c2"></div></div>
-      <h2>Cosa è cambiato dal ${a} al ${b}</h2><div class="panel scroll"><table><thead><tr><th>Territorio</th><th class="num">${a}</th><th class="num">${b}</th><th class="num">Variazione</th><th>Lettura</th></tr></thead><tbody>${geos.map(g => {
-        const x = A.valueAt(ind, g, a), y = A.valueAt(ind, g, b), d = A.change(x, y, ind);
-        return `<tr${g === "IT" ? ' class="italy"' : ""}><td>${esc(nome(g))}</td><td class="num">${A.number(x, ind.decimals)}</td><td class="num">${A.number(y, ind.decimals)}</td><td class="num">${esc(A.changeText(d, ind))}</td><td class="${tone(d, ind)}">${A.verdict(d, ind)}</td></tr>`;
-      }).join("")}</tbody></table></div>` : ""}${source(ind)}`;
-    ranking("c1", geos.map(g => [g, A.valueAt(ind, g, b)]), ind.unit, ind.decimals);
-    if (a) lineChart("c2", order.map(geo => ({ geo, pts: A.points(ind, geo) })).filter(l => l.pts.length), order, ind.unit, ind.decimals);
-  }
-
   function monthly(q) {
     const items = scope("mensile"), ind = items.find(i => i.id === q.get("i")) || items[0], all = A.points(ind, "IT");
     const n = ["5", "10", "20", "0"].includes(q.get("n")) ? q.get("n") : "10", pts = n === "0" ? all : all.slice(-n * 12);
-    const [p, v] = all.at(-1), old = A.valueAt(ind, "IT", `${p.slice(0, 4) - 1}${p.slice(4)}`), d = A.change(old, v, ind);
+    const [p, v] = all.at(-1), old = A.valueAt(ind, "IT", `${p.slice(0, 4) - 1}${p.slice(4)}`);
     main.innerHTML = `<h1>Mese per mese</h1><p class="lead">Le serie più aggiornate, confrontate con lo stesso mese dell'anno prima.</p>
       <div class="filters">${indicatorSelect(items, ind.id)}${select("n", "Periodo", [["5", "Ultimi 5 anni"], ["10", "Ultimi 10 anni"], ["20", "Ultimi 20 anni"], ["0", "Tutta la serie"]], n)}</div>
-      <h2>${esc(ind.name)}</h2><div class="cards stats">${card(month(p), esc(A.withUnit(v, ind)))}${card("Un anno prima", esc(A.withUnit(old, ind)))}${card("Variazione in 12 mesi", `<span class="${tone(d, ind)}">${esc(A.changeText(d, ind))}</span>`)}</div>
-      <div class="panel"><div id="c1"></div></div>${source(ind)}${table(ind, ["IT"], pts[0][0])}`;
-    lineChart("c1", [{ geo: "IT", pts }], ["IT"], ind.unit, ind.decimals);
+      <h2>${esc(ind.name)}</h2><div class="cards stats">${card(month(p), esc(A.withUnit(v, ind)))}${card("Un anno prima", esc(A.withUnit(old, ind)))}${card("Differenza in 12 mesi", esc(A.difference(old, v, ind)))}${card("Andamento", trend(old, v, ind))}${card("Situazione", badge(old, v, ind))}</div>
+      <div class="panel"><div id="c1"></div></div>${criterion(ind)}${source(ind)}${table(ind, ["IT"], pts[0][0])}`;
+    lineChart("c1", [{ geo: "IT", pts }], ["IT"], ind.unit, ind.decimals, heading(ind, ["IT"]));
   }
 
+  const detail = i => i.scope === "europa" ? "Paesi, annuale" : i.scope === "mensile" ? "Italia, mensile" : Object.keys(i.series).some(isProvince) ? "Regioni e province, annuale" : "Regioni, annuale";
   function data() {
     main.innerHTML = `<h1>Dati e fonti</h1><p class="lead">Scarica tutti i dati della pagina, oppure controlla da dove arriva ogni indicatore e quando è stato aggiornato.</p>
       <p><button id="csv" type="button">Scarica tutto in CSV</button></p><p class="source">Il file si apre con Excel. Nella colonna Nota: b = cambio di metodo, p = provvisorio, e = stima, d = definizione diversa.</p>
-      <div class="panel scroll"><table><thead><tr><th>Indicatore</th><th>Fonte</th><th>Dataset</th><th>Aggiornato</th></tr></thead><tbody>${D.indicators.map(i =>
-        `<tr><td>${esc(i.name)}${i.scope === "europa" ? "" : i.scope === "regioni" ? " (regioni)" : " (mensile)"}</td><td>${esc(i.source)}</td><td>${esc(i.dataset)}</td><td>${day(i.fetched)}${i.error ? `<br><span class="bad">Ultimo tentativo non riuscito: ${esc(i.error)}</span>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+      <div class="panel scroll"><table><thead><tr><th>Indicatore</th><th>Fonte e dataset</th><th>Dettaglio</th><th>Aggiornato</th></tr></thead><tbody>${D.indicators.map(i =>
+        `<tr><td>${esc(i.name)}</td><td>${i.sources.map(s => `${ext(s.page, `${s.name}, ${s.dataset}`)}<br>${ext(s.data, "dati originali", `Dati originali del dataset ${s.dataset}`)}`).join("<br>")}</td><td>${detail(i)}</td><td>${day(i.fetched)}${i.error ? `<br><span class="bad">Ultimo tentativo non riuscito: ${esc(i.error)}</span>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
     document.getElementById("csv").onclick = () => {
       const cell = v => /[";\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v;
-      const rows = [["Tema", "Indicatore", "Territorio", "Periodo", "Valore", "Unità", "Nota", "Fonte", "Dataset"]];
-      for (const i of ready) for (const [g, pts] of Object.entries(i.series)) for (const [p, v, f] of pts) rows.push([i.theme, i.name, nome(g), p, String(v).replace(".", ","), i.unit, f || "", i.source, i.dataset]);
+      const rows = [["Tema", "Indicatore", "Territorio", "Periodo", "Valore", "Unità", "Nota", "Fonte", "Dataset", "Link alla fonte"]];
+      for (const i of ready) for (const [g, pts] of Object.entries(i.series)) for (const [p, v, f] of pts) {
+        const s = cited(i, [g])[0];
+        rows.push([i.theme, i.name, title(g), p, String(v).replace(".", ","), i.unit, f || "", s.name, s.dataset, s.page]);
+      }
       const url = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(cell).join(";")).join("\r\n")], { type: "text/csv" }));
       Object.assign(document.createElement("a"), { href: url, download: "italia-in-numeri.csv" }).click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -226,17 +331,21 @@
   }
 
   // ---------------------------------------------------------------- disegno
-  const needs = { panoramica: "europa", confronto: "europa", europa: "europa", regioni: "regioni", mensili: "mensile" };
+  const needs = { panoramica: "europa", confronto: "europa", europa: "europa", territori: "territori", mensili: "mensile" };
   function render(moved) {
-    const { page, q } = route(), [, title, view] = PAGES.find(p => p[0] === page);
+    const { page, q } = route(), [, name, view] = PAGES.find(p => p[0] === page);
     const focused = document.activeElement?.dataset || {};
-    const again = ["key", "geo", "index"].filter(k => k in focused).map(k => `[data-${k}="${focused[k]}"]`)[0];
-    document.title = `${title} | Italia in numeri`;
-    document.getElementById("nav").innerHTML = PAGES.map(([id, t]) => `<a href="#${id}"${id === page ? ' aria-current="page"' : ""}>${t}</a>`).join("");
+    const again = ["key", "geo", "index", "follow", "all", "ord", "full"].filter(k => k in focused).map(k => `[data-${k}="${focused[k]}"]`)[0];
+    document.title = `${name} | Italia in numeri`;
+    document.getElementById("nav").innerHTML = PAGES.map(([id, t]) => `<a href="#${id}${q.has("t") && ["panoramica", "confronto"].includes(id) && ["panoramica", "confronto"].includes(page) ? `?t=${place(q)}` : ""}"${id === page ? ' aria-current="page"' : ""}>${t}</a>`).join("");
     if (needs[page] && !scope(needs[page]).length) {
-      main.innerHTML = `<h1>${title}</h1><p class="lead">Questi dati non sono ancora stati scaricati. Compariranno dopo il prossimo aggiornamento.</p>`;
+      main.innerHTML = `<h1>${name}</h1><p class="lead">Questi dati non sono ancora stati scaricati. Compariranno dopo il prossimo aggiornamento.</p>`;
     } else view(q);
-    main.querySelectorAll("select[data-key]").forEach(e => e.onchange = () => set({ [e.dataset.key]: e.value }));
+    main.querySelectorAll("select[data-key]").forEach(e => e.onchange = () => {
+      if (e.dataset.key !== "aggiungi") return set({ [e.dataset.key]: e.value });
+      const now = (q.get("s") || "ITC45,ITE43,ITF33").split(",").filter(g => known(g));
+      set({ s: [...new Set([...now, e.value])].join(",") });
+    });
     if (moved) { scrollTo(0, 0); main.focus({ preventScroll: true }); } else if (again) main.querySelector(again)?.focus({ preventScroll: true });
   }
   Plotly.register({ moduleType: "locale", name: "it", dictionary: { "Download plot as a PNG": "Scarica come immagine", "Download plot as a png": "Scarica come immagine" },
