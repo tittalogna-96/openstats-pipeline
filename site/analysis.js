@@ -79,12 +79,26 @@
   // Tasso medio annuo composto, in %.
   const averageGrowth = (a, b, years) => missing(a) || missing(b) || a <= 0 || b <= 0 || years <= 0 ? null : ((b / a) ** (1 / years) - 1) * 100;
 
+  // Rapporto tra due serie, solo negli anni presenti in entrambe. factor: 100 = percentuale.
+  function ratio(num, den, factor = 100) {
+    const series = {};
+    for (const g of Object.keys(num.series)) {
+      const below = new Map(points(den, g).map(p => [p[0], p]));
+      const pts = num.series[g].filter(p => below.get(p[0])?.[1]).map(([y, v, f]) => {
+        const [, d, h] = below.get(y), flags = [...new Set((f || "") + (h || ""))].join("");
+        return flags ? [y, v / d * factor, flags] : [y, v / d * factor];
+      });
+      if (pts.length) series[g] = pts;
+    }
+    return series;
+  }
+
   // Primo e ultimo anno, da `from` in poi, con un valore per tutti i territori.
   function commonYears(ind, geos, from) {
     if (!geos.length) return [];
     return points(ind, geos[0]).map(p => p[0]).filter(y => y >= from && geos.every(g => valueAt(ind, g, y) !== null));
   }
 
-  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, trend, verdict, difference, criterion, points, valueAt, last, span, breaks, yearlyChange, averageGrowth, commonYears };
+  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, trend, verdict, difference, criterion, points, valueAt, last, span, breaks, yearlyChange, averageGrowth, ratio, commonYears };
   if (typeof module !== "undefined") module.exports = api; else root.A = api;
 })(this);

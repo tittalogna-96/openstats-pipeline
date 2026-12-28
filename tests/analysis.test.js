@@ -56,3 +56,9 @@ test("se manca un anno si usa il più vicino dentro il periodo", () => {
   assert.deepEqual(A.span(debt, "IT", "2020", "2024"), { from: "2022", to: "2023", x: 138.4, y: 134 });
   assert.equal(A.span(debt, "DE", "2024", "2025").x, null);
 });
+test("rapporto tra due serie", () => {
+  const num = { series: { IT: [["2022", 30], ["2023", 40, "b"], ["2024", 50]], FR: [["2024", 9]] } };
+  const den = { series: { IT: [["2022", 200], ["2023", 200, "p"], ["2025", 1]] } };
+  assert.deepEqual(A.ratio(num, den), { IT: [["2022", 15], ["2023", 20, "bp"]] });
+  assert.deepEqual(A.ratio(num, den, 1000).IT[0], ["2022", 150]);
+});

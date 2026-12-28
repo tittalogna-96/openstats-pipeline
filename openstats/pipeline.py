@@ -34,7 +34,7 @@ def update(catalog, store: Store, client: Client | None = None, force=False, pro
     client = client or Client(store.path.parent)
     downloads = store.downloads()
     # Prima le fonti veloci, poi ISTAT che richiede attese.
-    queue = sorted(catalog, key=lambda i: i.source == "istat")
+    queue = sorted((i for i in catalog if not i.ratio), key=lambda i: i.source == "istat")
     bodies: dict[str, bytes | Exception] = {}
     blocked: dict[str, str] = {}
     results = []

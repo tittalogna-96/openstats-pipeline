@@ -13,7 +13,7 @@ SITE_DATA = ROOT / "site" / "data.js"
 
 SOURCES = {"eurostat": "Eurostat", "istat": "ISTAT", "bancaditalia": "Banca d'Italia"}
 _ALLOWED = {
-    "scope": {"europa", "territori", "mensile"},
+    "scope": {"europa", "territori", "mensile", "importi"},
     "source": set(SOURCES),
     "change": {"percent", "points"},
 }
@@ -25,10 +25,13 @@ class Indicator:
     name: str
     theme: str
     scope: str
-    source: str
-    dataset: str
     unit: str
     change: str
+    source: str = ""
+    dataset: str = ""
+    ratio: tuple = ()  # (numeratore, denominatore): calcolato, non scaricato
+    group: str = ""  # importi: funzione, dettaglio, spesa, investimento, entrata
+    parent: str = ""  # importi di dettaglio: la funzione che li contiene
     good: str | float = "neutral"
     decimals: int = 1
     scale: float = 1.0
@@ -44,7 +47,7 @@ class Indicator:
 
     @property
     def source_name(self) -> str:
-        return SOURCES[self.source]
+        return SOURCES.get(self.source, "")
 
     @property
     def is_level(self) -> bool:
@@ -64,10 +67,16 @@ def load_catalog(path: Path = CATALOG) -> list[Indicator]:
         if ind.id in seen:
             raise ValueError(f"Identificativo ripetuto: {ind.id}")
         for name, allowed in _ALLOWED.items():
+            if name == "source" and ind.ratio:
+                continue
             if getattr(ind, name) not in allowed:
                 raise ValueError(f"Indicatore {ind.id}: {name} deve essere uno tra {sorted(allowed)}")
         if ind.good not in ("up", "down", "neutral") and not isinstance(ind.good, (int, float)):
             raise ValueError(f"Indicatore {ind.id}: good deve essere up, down, neutral o un valore obiettivo")
         seen.add(ind.id)
         catalog.append(ind)
+    for ind in catalog:
+        missing = {*ind.ratio, *filter(None, [ind.parent])} - seen
+        if missing or len(ind.ratio) not in (0, 2):
+            raise ValueError(f"Indicatore {ind.id}: ratio o parent non validi {sorted(missing)}")
     return catalog

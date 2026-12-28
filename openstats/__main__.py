@@ -32,7 +32,7 @@ def main() -> int:
     for r in errors:
         print(f"  {r.indicator}: {r.message}")
     ready = export(full, store, SITE_DATA)
-    print(f"Pagina aggiornata: {ready} indicatori su {len(full)}")
+    print(f"Pagina aggiornata: {ready} indicatori su {sum(not i.ratio for i in full)}")
     # Una fonte momentaneamente ferma non deve impedire la pubblicazione delle altre.
     return 1 if len(errors) == len(results) else 0
 

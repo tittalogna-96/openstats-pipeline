@@ -14,7 +14,8 @@ from openstats.pipeline import update
 from openstats.sources import MODULES, bancaditalia, eurostat, istat
 from openstats.storage import Store
 
-CATALOG = {i.id: i for i in config.load_catalog()}
+FULL = {i.id: i for i in config.load_catalog()}
+CATALOG = {k: i for k, i in FULL.items() if not i.ratio}
 
 
 def eurostat_body(geos=("IT", "DE"), extra=False):
@@ -59,6 +60,16 @@ def test_catalog_rejects_mistakes(tmp_path):
                     "source: istat, dataset: D, unit: u, change: points}\n")
     with pytest.raises(ValueError, match="scope"):
         config.load_catalog(path)
+
+
+def test_ratios_join_two_amounts_and_are_not_downloaded(tmp_path):
+    ratios = [i for i in FULL.values() if i.ratio]
+    assert ratios
+    for ind in ratios:
+        assert all(CATALOG[p].unit == "mld €" for p in ind.ratio)
+    client = FakeClient(None)
+    assert update(ratios, Store(tmp_path / "t.db"), client) == []
+    assert client.calls == []
 
 
 # ------------------------------------------------------------------- fonti

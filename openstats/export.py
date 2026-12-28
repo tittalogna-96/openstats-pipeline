@@ -39,7 +39,7 @@ def export(catalog, store, path: Path) -> int:
                            for p, v, f in zip(group["period"], group["value"], group["flag"])]
         indicators.append({
             "id": ind.id, "name": ind.name, "theme": ind.theme, "scope": ind.scope,
-            "source": source(ind), "why": ind.why, "unit": ind.unit, "decimals": ind.decimals,
+            "source": None if ind.ratio else source(ind), "ratio": list(ind.ratio), "group": ind.group, "parent": ind.parent, "why": ind.why, "unit": ind.unit, "decimals": ind.decimals,
             "change": ind.change, "good": ind.good, "note": ind.note, "level": ind.is_level,
             "fetched": (info["fetched_at"] if series else None) or old.get("fetched"),
             "error": info["error"], "series": series or old.get("series", {}),
@@ -49,4 +49,4 @@ def export(catalog, store, path: Path) -> int:
             "provinces": {p: region_of(p) for p in PROVINCES}, "names": COUNTRIES | REGIONS | PROVINCES, "indicators": indicators}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(PREFIX + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n", encoding="utf-8")
-    return sum(bool(i["series"]) for i in indicators)
+    return sum(bool(i["series"]) for i in indicators if not i["ratio"])
