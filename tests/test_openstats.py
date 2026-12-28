@@ -3,12 +3,11 @@ import json
 import zipfile
 
 import numpy as np
-import pandas as pd
 import pytest
 import requests
 
-from openstats import analysis as an
 from openstats import config
+from openstats.export import export, read
 from openstats.http import MIN_INTERVAL, Client, SourceBlocked
 from openstats.pipeline import update
 from openstats.sources import MODULES, bancaditalia, eurostat, istat
@@ -38,6 +37,11 @@ def zipped(text):
     with zipfile.ZipFile(buffer, "w") as z:
         z.writestr("20261209-TIMESERIES.csv", text)
     return buffer.getvalue()
+
+
+def value(store, indicator, period):
+    df = store.observations().set_index(["indicator", "geo", "period"])
+    return df.loc[(indicator, "IT", period), "value"]
 
 
 # ---------------------------------------------------------------- catalogo
@@ -170,9 +174,8 @@ def test_update_scales_shares_requests_and_skips_fresh(tmp_path):
     chosen = [CATALOG[i] for i in ("reg_fecondita", "reg_speranza_vita", "nascite")]
     assert {r.status for r in update(chosen, store, client)} == {"ok"}
     assert client.calls == ["eurostat", "istat"]  # due indicatori ISTAT, una richiesta
-    obs = store.observations()
-    assert an.series(obs, "nascite")["2025"] == pytest.approx(0.1367)
-    assert an.series(obs, "reg_speranza_vita")["2025"] == 83.7
+    assert value(store, "nascite", "2025") == pytest.approx(0.1367)
+    assert value(store, "reg_speranza_vita", "2025") == 83.7
     assert {r.status for r in update(chosen, store, client)} == {"recente"}
 
 
@@ -187,58 +190,25 @@ def test_failure_keeps_old_data_and_block_stops_source(tmp_path):
     results = update([ind, CATALOG["nascite"]], store, client, force=True)
     assert [r.status for r in results] == ["errore", "errore"]
     assert len(client.calls) == 1
-    assert an.series(store.observations(), ind.id)["2025"] == 136.7
+    assert value(store, ind.id, "2025") == 136.7
     assert store.downloads().loc[ind.id, "error"] == "bloccato"
 
 
-# ----------------------------------------------------------------- analisi
-def test_italian_numbers():
-    assert an.number(1234567.891, 2) == "1.234.567,89"
-    assert an.number(-0.04, 1, sign=True) == "0,0"
-    assert an.number(2.4, 1, sign=True) == "+2,4"
-    assert an.number(None) == "n.d."
+# ------------------------------------------------------------- pagina web
+def test_export_keeps_published_data_when_source_fails(tmp_path):
+    ind, path = CATALOG["debito_pil"], tmp_path / "data.js"
+    store = Store(tmp_path / "a.db")
+    update([ind], store, FakeClient(lambda s: eurostat_body()))
+    assert export([ind], store, path) == 1
+    first = read(path)["indicators"][0]
+    assert first["series"]["IT"] == [["2023", 134.0], ["2024", 134.3, "b"], ["2025", 136.7]]
 
-
-def test_change_percent_points_and_verdict():
-    births, debt = CATALOG["nascite"], CATALOG["debito_pil"]
-    assert an.change(400, 300, births) == -25
-    delta = an.change(134.3, 136.7, debt)
-    assert an.change_text(delta, debt) == "+2,4 p.p."
-    assert an.verdict(delta, debt) == "Peggiora"
-    assert an.verdict(0.04, debt) == "Stabile"
-    assert an.verdict(-3, births) == "In calo"
-
-
-def test_yearly_growth_skips_missing_years():
-    s = pd.Series([1.0, 2.0, 5.0], index=["2019", "2020", "2022"])
-    assert an.yearly_growth(s, CATALOG["debito_pil"]).to_dict() == {"2020": 1.0}
-
-
-def test_average_growth_and_rebase():
-    assert an.average_growth(100, 121, 2) == pytest.approx(10)
-    df = pd.DataFrame({"IT": [50, 100, 110], "DE": [np.nan, 200, 210]}, index=["2000", "2001", "2002"])
-    rebased, base = an.rebase(df)
-    assert base == "2001"
-    assert rebased.loc["2002"].tolist() == pytest.approx([110, 105])
-
-
-def test_break_counts_only_inside_period():
-    obs = pd.DataFrame([("x", "IT", "2018", 1.0, "b"), ("x", "IT", "2020", 1.0, "bep")],
-                       columns=["indicator", "geo", "period", "value", "flag"])
-    assert an.breaks(obs, "x", "2018", "2019") == {}
-    assert an.breaks(obs, "x", "2017", "2021") == {"IT": ["2018", "2020"]}
-
-
-# ------------------------------------------------------------- interfaccia
-def test_app_starts_empty_and_with_data(tmp_path, monkeypatch):
-    from streamlit.testing.v1 import AppTest
-    monkeypatch.setattr(config, "DATABASE", tmp_path / "app.db")
-    app = str(config.ROOT / "app.py")
-    empty = AppTest.from_file(app, default_timeout=30).run()
-    assert not empty.exception
-    assert "Non ci sono ancora dati" in empty.info[0].value
-    update([CATALOG["debito_pil"]], Store(tmp_path / "app.db"), FakeClient(lambda s: eurostat_body()))
-    full = AppTest.from_file(app, default_timeout=30).run()
-    assert not full.exception
-    assert full.metric[0].value == "136,7% del PIL"
-    assert full.metric[0].delta == "+2,4 p.p. sul 2024"
+    def down(source):
+        raise RuntimeError("fonte ferma")
+    empty = Store(tmp_path / "b.db")  # GitHub riparte ogni volta da un database vuoto
+    update([ind], empty, FakeClient(down))
+    assert export([ind], empty, path) == 1
+    second = read(path)["indicators"][0]
+    assert second["series"] == first["series"]
+    assert second["fetched"] == first["fetched"]
+    assert second["error"] == "fonte ferma"

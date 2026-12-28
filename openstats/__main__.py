@@ -2,7 +2,8 @@
 import argparse
 import sys
 
-from .config import DATABASE, load_catalog
+from .config import DATABASE, SITE_DATA, load_catalog
+from .export import export
 from .pipeline import update
 from .storage import Store
 
@@ -12,7 +13,7 @@ def main() -> int:
     parser.add_argument("--force", action="store_true", help="riscarica anche i dati delle ultime 12 ore")
     parser.add_argument("--only", nargs="+", metavar="ID", help="aggiorna solo questi indicatori")
     args = parser.parse_args()
-    catalog = load_catalog()
+    full = catalog = load_catalog()
     if args.only:
         unknown = set(args.only) - {i.id for i in catalog}
         if unknown:
@@ -23,13 +24,17 @@ def main() -> int:
         if ind:
             print(f"[{share:4.0%}] {ind.source_name}: {ind.name}", flush=True)
 
-    results = update(catalog, Store(DATABASE), force=args.force, progress=progress)
+    store = Store(DATABASE)
+    results = update(catalog, store, force=args.force, progress=progress)
     errors = [r for r in results if r.status == "errore"]
     done = sum(r.status == "ok" for r in results)
     print(f"\nAggiornati {done}, già recenti {len(results) - done - len(errors)}, errori {len(errors)}")
     for r in errors:
         print(f"  {r.indicator}: {r.message}")
-    return 1 if errors else 0
+    ready = export(full, store, SITE_DATA)
+    print(f"Pagina aggiornata: {ready} indicatori su {len(full)}")
+    # Una fonte momentaneamente ferma non deve impedire la pubblicazione delle altre.
+    return 1 if len(errors) == len(results) else 0
 
 
 if __name__ == "__main__":

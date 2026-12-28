@@ -9,6 +9,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "indicators.yml"
 DATABASE = ROOT / "data" / "openstats.db"
+SITE_DATA = ROOT / "site" / "data.js"
 
 SOURCES = {"eurostat": "Eurostat", "istat": "ISTAT", "bancaditalia": "Banca d'Italia"}
 _ALLOWED = {

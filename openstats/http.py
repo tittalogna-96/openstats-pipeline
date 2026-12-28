@@ -13,7 +13,7 @@ TIMEOUT = {"istat": 300, "eurostat": 60, "bancaditalia": 120}
 
 
 class SourceBlocked(RuntimeError):
-    """La fonte ha rifiutato l'accesso: insistere peggiora il blocco."""
+    """Fonte che rifiuta l'accesso o non risponde: inutile, o dannoso, insistere."""
 
 
 class Client:
@@ -48,7 +48,7 @@ class Client:
                                                  timeout=TIMEOUT[source])
                 except (requests.ConnectionError, requests.Timeout) as exc:
                     if attempt == attempts:
-                        raise RuntimeError(f"fonte non raggiungibile ({type(exc).__name__})") from exc
+                        raise SourceBlocked(f"fonte non raggiungibile ({type(exc).__name__})") from exc
                 else:
                     if response.status_code in (403, 429):
                         raise SourceBlocked(f"accesso rifiutato (HTTP {response.status_code}): "

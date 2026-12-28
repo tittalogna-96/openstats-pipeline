@@ -1,36 +1,35 @@
 # openstats-pipeline
 
-Lo stato di salute dell'Italia in numeri: scarica le statistiche ufficiali da **ISTAT**, **Banca d'Italia** ed **Eurostat**, le salva in un database locale e le confronta con gli anni precedenti, con gli altri Paesi europei e tra regioni.
+Lo stato di salute dell'Italia in numeri: scarica le statistiche ufficiali da **ISTAT**, **Banca d'Italia** ed **Eurostat**, e le confronta in una pagina web con gli anni precedenti, con gli altri Paesi europei e tra regioni.
 
-*Configurable ETL pipeline for official statistics via SDMX, with a Streamlit dashboard. Fetch, store and analyse indicators with SQL, pandas and NumPy.*
+*Configurable ETL pipeline for official statistics via SDMX, published as a static web page. Fetch, store and analyse indicators with SQL, pandas and NumPy.*
 
-## Avvio
+## Come funziona
 
-Serve Python 3.11 o successivo.
+1. Ogni lunedì GitHub Actions scarica i dati dalle fonti e li salva in `site/data.js`.
+2. GitHub Pages pubblica la cartella `site/`: una pagina HTML senza server, che si apre anche dal telefono.
 
-```bash
-git clone https://github.com/tittalogna-96/openstats-pipeline.git
-cd openstats-pipeline
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-streamlit run app.py
-```
+La pagina non interroga le fonti a ogni visita, quindi è veloce e rispetta i limiti di ISTAT. Se una fonte non risponde restano visibili i dati precedenti.
 
-Il browser si apre da solo. Premi **Aggiorna dati**: il primo download richiede circa due minuti.
+## Pubblicazione (una volta sola)
+
+1. In **Settings > Pages**, alla voce **Source**, scegli **GitHub Actions**.
+2. In **Actions > pubblica** premi **Run workflow**.
+
+Lo stesso pulsante serve per aggiornare i dati senza aspettare il lunedì.
 
 ## Cosa mostra
 
-| Pagina | Contenuto |
+| Sezione | Contenuto |
 |---|---|
 | Panoramica | Ultimo valore di ogni indicatore, variazione annua, andamento |
 | Confronto tra anni | Due anni a scelta: differenze, media annua, dettaglio con grafici |
-| Italia ed Europa | Italia, UE, Germania, Francia e Spagna sulla stessa scala |
+| Italia ed Europa | Italia, UE, Germania, Francia e Spagna |
 | Regioni | Classifica, andamento e variazioni regionali |
 | Dati mensili | Debito pubblico e disoccupazione, mese per mese |
-| Dati ed esportazione | CSV, Excel e stato di ogni fonte |
+| Dati e fonti | Download in CSV e stato di ogni fonte |
 
-Ogni grafico si salva in PNG con l'icona della fotocamera.
+Ogni grafico si salva in PNG con l'icona della fotocamera. L'indirizzo cambia con le scelte fatte: copiandolo si condivide esattamente quella vista.
 
 ## Fonti
 
@@ -56,15 +55,16 @@ Basta una voce in [`indicators.yml`](indicators.yml), senza toccare il codice:
 
 I campi sono spiegati all'inizio del file. Per Eurostat i filtri devono fissare tutte le dimensioni tranne Paese e anno: se ne manca una, il programma lo segnala.
 
-## Da terminale
+## Sul proprio PC (facoltativo)
 
 ```bash
-python -m openstats                      # aggiorna tutto
+pip install -r requirements.txt
+python -m openstats                      # scarica tutto, circa due minuti
 python -m openstats --only debito_pil    # solo alcuni indicatori
 python -m openstats --force              # anche i dati scaricati da meno di 12 ore
 ```
 
-I dati stanno in `data/openstats.db` (SQLite) e si possono interrogare in SQL:
+Poi apri `site/index.html` con un doppio clic. I dati restano anche in `data/openstats.db` (SQLite), interrogabile in SQL:
 
 ```sql
 SELECT a.value AS nati_2015, b.value AS nati_2025
@@ -75,7 +75,7 @@ WHERE indicator = 'nascite' AND geo = 'IT' AND a.period = '2015' AND b.period = 
 ## Leggere bene i confronti
 
 - **PIL**: per confrontare gli anni usa quello reale; quello nominale include l'inflazione.
-- **Cambi di metodo**: se la fonte segnala un'interruzione nella serie, l'app lo indica. ISTAT non sempre la riporta nei dati scaricati.
+- **Cambi di metodo**: se la fonte segnala un'interruzione nella serie, la pagina lo indica. ISTAT non sempre la riporta nei dati scaricati.
 - **Revisioni**: le fonti correggono anche gli anni passati, e ogni aggiornamento riscarica la serie completa.
 - **Migliora / Peggiora**: dipende dal campo `good` del catalogo. Gli indicatori senza una direzione condivisa, come popolazione e inflazione, restano neutri.
 
@@ -84,17 +84,18 @@ WHERE indicator = 'nascite' AND geo = 'IT' AND a.period = '2015' AND b.period = 
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest
+node --test tests/analysis.test.js
 ```
 
 ```
-app.py               interfaccia Streamlit
-indicators.yml       catalogo degli indicatori
-openstats/sources/   una fonte per file: richiesta e lettura della risposta
-openstats/http.py    limiti di accesso e nuovi tentativi
-openstats/pipeline.py  aggiornamento
-openstats/storage.py   database SQLite
-openstats/analysis.py  confronti e formati
-openstats/charts.py    grafici
+indicators.yml           catalogo degli indicatori
+openstats/sources/       una fonte per file: richiesta e lettura della risposta
+openstats/http.py        limiti di accesso e nuovi tentativi
+openstats/pipeline.py    aggiornamento
+openstats/storage.py     database SQLite
+openstats/export.py      dati per la pagina
+site/analysis.js         calcoli e confronti
+site/app.js              pagina e grafici (Plotly)
 ```
 
 Codice con licenza [MIT](LICENSE). I dati restano soggetti alle condizioni delle rispettive fonti.
