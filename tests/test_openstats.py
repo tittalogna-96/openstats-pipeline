@@ -16,7 +16,7 @@ from openstats.sources import MODULES, bancaditalia, eurostat, istat
 from openstats.storage import Store
 
 FULL = {i.id: i for i in config.load_catalog()}
-CATALOG = {k: i for k, i in FULL.items() if not i.ratio and not i.values}
+CATALOG = {k: i for k, i in FULL.items() if not i.computed and not i.values}
 
 
 def eurostat_body(geos=("IT", "DE"), extra=False):
@@ -77,6 +77,8 @@ def test_shares_of_gdp_always_have_an_amount_in_euro():
     for ind in FULL.values():
         if ind.unit == "% del PIL":
             assert "€" in FULL[ind.euro or ind.ratio[0]].unit, ind.id
+        if ind.deflate:
+            assert "€" in FULL[ind.deflate].unit and not FULL[ind.deflate].real
 
 
 def test_manual_values_and_declared_breaks(tmp_path):

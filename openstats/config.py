@@ -13,7 +13,7 @@ SITE_DATA = ROOT / "site" / "data.js"
 
 SOURCES = {"eurostat": "Eurostat", "istat": "ISTAT", "bancaditalia": "Banca d'Italia", "interno": "Ministero dell'Interno"}
 _ALLOWED = {
-    "scope": {"europa", "territori", "mensile", "importi", "eta"},
+    "scope": {"europa", "territori", "mensile", "importi", "eta", "calcolo", "previsioni"},
     "source": set(SOURCES),
     "change": {"percent", "points"},
 }
@@ -30,6 +30,8 @@ class Indicator:
     source: str = ""
     dataset: str = ""
     ratio: tuple = ()  # (numeratore, denominatore): calcolato, non scaricato
+    real: bool = False  # importo già al netto dell'inflazione
+    deflate: str = ""  # calcolato dalla pagina a partire da questo importo
     euro: str = ""  # indicatore con lo stesso fenomeno in euro
     group: str = ""  # importi: funzione, dettaglio, spesa, investimento, entrata · eta: cittadini, tutti
     national: bool = False  # indicatore dei territori mostrato anche per l'Italia
@@ -55,6 +57,11 @@ class Indicator:
         return SOURCES.get(self.source, "")
 
     @property
+    def computed(self) -> bool:
+        """Calcolato dalla pagina: non si scarica e non ha una fonte propria."""
+        return bool(self.ratio or self.deflate)
+
+    @property
     def is_level(self) -> bool:
         """Grandezza assoluta (PIL, nati...): tra Paesi si confronta con un indice."""
         return self.change == "percent" and not self.comparable
@@ -72,7 +79,7 @@ def load_catalog(path: Path = CATALOG) -> list[Indicator]:
         if ind.id in seen:
             raise ValueError(f"Identificativo ripetuto: {ind.id}")
         for name, allowed in _ALLOWED.items():
-            if name == "source" and ind.ratio:
+            if name == "source" and ind.computed:
                 continue
             if getattr(ind, name) not in allowed:
                 raise ValueError(f"Indicatore {ind.id}: {name} deve essere uno tra {sorted(allowed)}")
@@ -83,7 +90,7 @@ def load_catalog(path: Path = CATALOG) -> list[Indicator]:
         seen.add(ind.id)
         catalog.append(ind)
     for ind in catalog:
-        missing = {*ind.ratio, *filter(None, [ind.parent, ind.euro])} - seen
+        missing = {*ind.ratio, *filter(None, [ind.parent, ind.euro, ind.deflate])} - seen
         if missing or len(ind.ratio) not in (0, 2):
             raise ValueError(f"Indicatore {ind.id}: ratio, parent o euro non validi {sorted(missing)}")
     return catalog
