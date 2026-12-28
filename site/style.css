@@ -110,3 +110,5 @@ footer a { color: var(--accent); }
   .stack.rules td:first-child { width: auto; }
 }
 @media print { nav, .filters, details, button { display: none; } }
+
+@media (max-width: 640px) { td:first-child { min-width: 0; } }
