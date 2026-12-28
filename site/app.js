@@ -135,7 +135,7 @@
       font: { family: getComputedStyle(document.body).fontFamily, size: 13, color: css("--muted") },
       hoverlabel: { bgcolor: css("--surface"), bordercolor: css("--line"), font: { color: css("--ink") } },
       margin: { l: 8, r: 24, t: 24, b: 8 }, showlegend: false, legend: { orientation: "h", y: 1.02, yanchor: "bottom", x: 0 }, ...layout,
-      xaxis: { ...axis, showgrid: false, ...layout.xaxis }, yaxis: { ...axis, separatethousands: true, ...layout.yaxis },
+      xaxis: { ...axis, showgrid: false, ...layout.xaxis }, yaxis: { ...axis, separatethousands: true, exponentformat: "none", ...layout.yaxis },
     };
     Plotly.newPlot(id, traces, base, { responsive: true, displaylogo: false, locale: "it",
       modeBarButtonsToRemove: ["zoom2d", "pan2d", "select2d", "lasso2d", "zoomIn2d", "zoomOut2d", "autoScale2d", "resetScale2d"],
@@ -155,7 +155,7 @@
       traces.push({ x: [+p[0]], y: [p[1]], mode: "markers+text", text: [p[0]], textposition: "top center", textfont: { color: css("--ink") }, hoverinfo: "skip",
         showlegend: false, cliponaxis: false, marker: { size: 11, color: color(lines[0].geo), line: { color: css("--surface"), width: 2 } } });
     }
-    const many = lines.length > 1, annotations = [];
+    const many = lines.length > 1, annotations = [], longest = Math.max(...lines.map(l => nome(l.geo).length));
     if (many && !narrow()) { // nome a fine linea, distanziando quelli che si toccherebbero
       const all = lines.flatMap(l => l.pts.map(p => p[1])), step = (Math.max(...all) - Math.min(...all) || 1) * 0.075;
       let previous = -Infinity;
@@ -164,7 +164,7 @@
         annotations.push({ x: +l.pts.at(-1)[0], y: previous, text: nome(l.geo), showarrow: false, xanchor: "left", xshift: 8, font: { color: css("--ink"), size: 12 } });
       }
     }
-    plot(id, traces, { title: text, height: 440, showlegend: many, annotations, margin: { l: 8, r: annotations.length ? 130 : 20, t: many ? (narrow() ? 150 : 90) : 72, b: 8 },
+    plot(id, traces, { title: text, height: 440, showlegend: many, annotations, margin: { l: 8, r: annotations.length ? Math.min(230, 40 + 7 * longest) : 20, t: many ? (narrow() ? 90 + 15 * lines.length : longest > 16 ? 112 : 90) : 72, b: 8 },
       xaxis: isMonth ? { type: "date", hoverformat: "%m/%Y" } : yearAxis(lines.flatMap(l => l.pts.map(p => p[0]))), yaxis: { title: { text: unit } } });
   }
   // Sul telefono i nomi lunghi perdono la parentesi e vanno a capo.
@@ -175,7 +175,7 @@
       text: rows.map(r => A.number(r[1], decimals, signed)), textfont: { color: css("--ink") }, hovertemplate: "%{y}: %{text}<extra></extra>",
       marker: { cornerradius: 4, color: rows.map(r => css(r[0] === "IT" ? "--s1" : "--rest")) } }],
     { title: text, height: (narrow() && rows.some(r => nome(r[0]).length > 21) ? 40 : 26) * rows.length + 130, hovermode: "closest", bargap: 0.25, margin: { l: 8, r: 56, t: narrow() ? 72 : 56, b: 8 },
-      xaxis: { showgrid: true, title: { text: unit }, separatethousands: true, ...(rows.some(r => r[1] < 0) ? { range: [rows[0][1] * 1.25, Math.max(0, rows.at(-1)[1]) * 1.15 - rows[0][1] * 0.05] } : {}) }, yaxis: { showgrid: false, type: "category" } });
+      xaxis: { showgrid: true, title: { text: unit }, separatethousands: true, exponentformat: "none", ...(rows.some(r => r[1] < 0) ? { range: [rows[0][1] * (narrow() ? 1.6 : 1.25), Math.max(0, rows.at(-1)[1]) * 1.15 - rows[0][1] * 0.05] } : {}) }, yaxis: { showgrid: false, type: "category" } });
   }
 
   // ------------------------------------------------------------------ viste
@@ -291,7 +291,7 @@
     const head = (key, text) => `<button type="button" class="sort" data-ord="${key}"${order === key ? ' aria-pressed="true"' : ' aria-pressed="false"'}>${text}${order === key ? " ↓" : ""}</button>`;
     const row = r => `<tr${r.g === "IT" ? ' class="italy"' : ""}><td><a href="${link("confronto", { t: r.g, ...(r.g === "IT" ? {} : { i: ind.id }), ...(two ? { a, b } : {}) })}">${esc(nome(r.g))}</a></td>${mode === "regioni" ? "" : `<td>${isProvince(r.g) ? esc(nome(D.provinces[r.g])) : ""}</td>`}<td class="num">${A.number(r.x, ind.decimals)}</td><td class="num">${A.number(r.y, ind.decimals)}</td><td class="num">${esc(A.difference(r.x, r.y, ind))}</td><td class="nowrap">${trend(r.x, r.y, ind)}</td><td>${badge(r.x, r.y, ind)}</td></tr>`;
     main.innerHTML = `<h1>Regioni e province a confronto</h1>
-      <p class="lead">${esc(ind.name)}${two ? `, dal ${a} al ${b}: ${ind.good === "neutral" ? "" : `la situazione migliora in ${plural(n.better, "territorio", "territori")} e peggiora in <strong>${n.worse}</strong>. `}Il valore è in crescita in <strong>${n.up}</strong> e in diminuzione in <strong>${n.down}</strong>, su ${rows.length}.` : "."}</p>
+      <p class="lead">${esc(ind.name)}${two ? `, dal ${a} al ${b}: ${ind.good === "neutral" ? "" : `la situazione migliora in ${plural(n.better, "territorio", "territori")} e peggiora in <strong>${n.worse}</strong>. `}${ind.good === "neutral" ? "il" : "Il"} valore è in crescita in <strong>${n.up}</strong> e in diminuzione in <strong>${n.down}</strong>, su ${rows.length}.` : "."}</p>
       ${lists}<div class="filters">${indicatorSelect(items, ind.id)}${two ? select("a", "Dal", yearList(before), a) : ""}${select("b", "Al", yearList(two ? years.slice(1) : years), b)}</div>
       ${absent.length ? `<p class="notice">Dato non disponibile per: ${absent.length > 6 ? `${absent.length} territori` : absent.map(g => esc(title(g))).join(", ")}.${absent.some(isProvince) && !geos.some(isProvince) ? " Questo indicatore è pubblicato solo per regione." : ""}</p>` : ""}${two ? breakNotice(ind, geos, a, b) : ""}
       ${rows.length > 30 ? `<label class="chip wide"><input type="checkbox" data-full${short ? "" : " checked"}>Mostra tutti i ${rows.length} territori nei grafici (altrimenti i 10 valori più alti e i 10 più bassi)</label>` : ""}
@@ -415,8 +415,8 @@
     draw("c1", flows, `Partenze e arrivi (${nome(g)})`);
     draw("c3", list(["sbarchi", "irregolari", "ordini_partenza", "rimpatri", "cittadinanze"]), `Irregolari, rimpatri e cittadinanze (${nome(g)})`);
     if (bands.length) { for (const x of bands) D.names[x.name] = x.name;
-      plot("c2", [[ba, "--rest"], [bb, "--s1"]].map(([y, c]) => ({ type: "bar", name: y, x: bands.map(x => x.name), y: bands.map(x => A.valueAt(x, g, y)), marker: { color: css(c), cornerradius: 4 }, hovertemplate: "%{y:,.0f}" })),
-        { title: heading({ ...bands[0], parts: null }, `${who === "cittadini" ? (g === "IT" ? "Italiani" : "Cittadini") : "Persone"} che lasciano il Paese, per età (${nome(g)})`), barmode: "group", bargap: 0.3, bargroupgap: 0.06, height: 380, showlegend: true, margin: { l: 8, r: 20, t: narrow() ? 120 : 90, b: 8 }, xaxis: { type: "category" }, yaxis: { title: { text: "persone" } } }); }
+      plot("c2", [[ba, "--rest"], [bb, "--s1"]].map(([y, c]) => ({ type: "bar", name: y, x: bands.map(x => x.name.replace(" anni e più", "+").replace(" anni", "")), y: bands.map(x => A.valueAt(x, g, y)), marker: { color: css(c), cornerradius: 4 }, hovertemplate: "%{y:,.0f}" })),
+        { title: heading({ ...bands[0], parts: null }, `${who === "cittadini" ? (g === "IT" ? "Italiani" : "Cittadini") : "Persone"} che lasciano il Paese, per età (${nome(g)})`), barmode: "group", bargap: 0.3, bargroupgap: 0.06, height: 380, showlegend: true, margin: { l: 8, r: 20, t: narrow() ? 120 : 90, b: 8 }, xaxis: { type: "category", title: { text: "età" } }, yaxis: { title: { text: "persone" } } }); }
   }
 
   const EXAMPLES = [["imp_pensioni", "pil_nominale", "Pensioni sul PIL"], ["imp_pensioni", "imp_spesa", "Pensioni sulla spesa pubblica"], ["imp_sanita", "pil_nominale", "Sanità sul PIL"],
@@ -434,9 +434,9 @@
     if (!g) { main.innerHTML = `<h1>Rapporti tra le voci</h1>${form}<p>Le due voci non hanno anni in comune.</p>`; return; }
     const years = A.points(ind, g).map(p => p[0]), { a, b, before } = pair(q, years, years.at(-1)), two = a !== undefined;
     const x = two ? A.valueAt(ind, g, a) : null, y = A.valueAt(ind, g, b), lower = s => s.charAt(0).toLowerCase() + s.slice(1);
-    const say = v => people ? `<strong>${A.number(v, 0)} €</strong> per abitante` : `<strong>${A.number(v, v < 10 ? 2 : 1)} €</strong> ogni 100 € di «${esc(den.id === "pil_nominale" ? "PIL" : lower(den.name))}»`;
+    const say = v => people ? `<strong>${A.number(v, 0)} €</strong> per abitante` : `<strong>${A.number(v, 2)} €</strong> ogni 100 € di «${esc(den.id === "pil_nominale" ? "PIL" : lower(den.name))}»`;
     const lines = have.map(geo => ({ geo, pts: A.points(ind, geo) }));
-    main.innerHTML = `<h1>Quanto pesa ogni voce</h1><p class="lead">${esc(nome(g))}, ${b}. «${esc(num.name)}» vale ${say(y)}${two && x !== null ? `; nel ${a} erano ${people ? `${A.number(x, 0)} €` : `${A.number(x, x < 10 ? 2 : 1)} €`}` : ""}.</p>${form}
+    main.innerHTML = `<h1>Quanto pesa ogni voce</h1><p class="lead">${esc(nome(g))}, ${b}. «${esc(num.name)}» vale ${say(y)}${two && x !== null ? `; nel ${a} erano ${people ? `${A.number(x, 0)} €` : `${A.number(x, 2)} €`}` : ""}.</p>${form}
       <div class="filters">${select("p", "Paese", have.map(c => [c, nome(c)]), g)}${two ? select("a", "Dal", yearList(before), a) : ""}${select("b", "Al", yearList(two ? years.slice(1) : years), b)}</div>
       ${people ? `<p class="notice">Importi a prezzi correnti: la crescita include l'inflazione.</p>` : ""}${two ? breakNotice(ind, [g], a, b) : ""}
       ${two ? `<div class="cards stats">${card(a, sentence(x, ind))}${card(b, sentence(y, ind))}${card("Differenza", esc(A.difference(x, y, ind)))}${card("Andamento", trend(x, y, ind))}${ind.good === "neutral" ? "" : card("Situazione", badge(x, y, ind))}</div>` : ""}

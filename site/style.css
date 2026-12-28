@@ -22,7 +22,7 @@ main:focus { outline: none; }
 
 header { background: var(--surface); border-bottom: 1px solid var(--line); }
 .brand { margin: 0; padding: 20px 0 4px; font-size: 1.15rem; font-weight: 700; letter-spacing: -.01em; }
-nav { display: flex; gap: 24px; overflow-x: auto; scrollbar-width: none; }
+nav { display: flex; gap: 18px; overflow-x: auto; scrollbar-width: none; }
 nav a { padding: 10px 0; color: var(--muted); text-decoration: none; white-space: nowrap; border-bottom: 3px solid transparent; }
 nav a:hover { color: var(--ink); }
 nav a[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--s1); }
@@ -64,7 +64,7 @@ tr.sub td { color: var(--muted); font-size: .875rem; } tr.sub td:first-child { p
 .good { color: var(--good); } .bad { color: var(--bad); } .flat { color: var(--muted); }
 
 .filters { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 20px; align-items: end; }
-.filters label { display: grid; gap: 4px; max-width: 100%; font-size: .875rem; color: var(--muted); min-width: 0; }
+.filters label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; max-width: 100%; font-size: .875rem; color: var(--muted); min-width: 0; }
 select, button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 8px 12px; min-height: 42px; max-width: 100%; }
 button { cursor: pointer; } button:hover { border-color: var(--accent); }
 fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
