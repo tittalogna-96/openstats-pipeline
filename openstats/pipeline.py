@@ -1,0 +1,72 @@
+"""Aggiornamento: scarica, interpreta e salva gli indicatori del catalogo."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+import pandas as pd
+
+from .http import Client, SourceBlocked
+from .sources import MODULES
+from .storage import Store
+
+FRESH = timedelta(hours=12)
+
+
+@dataclass
+class Result:
+    indicator: str
+    status: str  # ok | recente | errore
+    message: str = ""
+
+
+def _is_fresh(downloads: pd.DataFrame, indicator: str) -> bool:
+    if indicator not in downloads.index:
+        return False
+    row = downloads.loc[indicator]
+    if row["error"] or not row["fetched_at"]:
+        return False
+    return datetime.now(timezone.utc) - datetime.fromisoformat(row["fetched_at"]) < FRESH
+
+
+def update(catalog, store: Store, client: Client | None = None, force=False, progress=None) -> list[Result]:
+    """Aggiorna gli indicatori. Un errore su uno non ferma gli altri e non cancella dati."""
+    client = client or Client(store.path.parent)
+    downloads = store.downloads()
+    # Prima le fonti veloci, poi ISTAT che richiede attese.
+    queue = sorted(catalog, key=lambda i: i.source == "istat")
+    bodies: dict[str, bytes | Exception] = {}
+    blocked: dict[str, str] = {}
+    results = []
+    for number, ind in enumerate(queue):
+        if progress:
+            progress(number / len(queue), ind)
+        if not force and _is_fresh(downloads, ind.id):
+            results.append(Result(ind.id, "recente"))
+            continue
+        module = MODULES[ind.source]
+        request = module.request(ind)
+        url = request.prepare().url
+        try:
+            if ind.source in blocked:
+                raise RuntimeError(blocked[ind.source])
+            if url not in bodies:
+                try:
+                    bodies[url] = client.get(ind.source, request)
+                except Exception as exc:
+                    bodies[url] = exc  # non ripetere una richiesta già fallita
+            if isinstance(bodies[url], Exception):
+                raise bodies[url]
+            df = module.parse(bodies[url], ind)
+            if df.empty or "IT" not in set(df["geo"]):
+                raise ValueError("la fonte non ha restituito dati per l'Italia")
+            store.replace(ind.id, df.assign(value=df["value"] * ind.scale), url)
+            results.append(Result(ind.id, "ok", f"{len(df)} valori"))
+        except Exception as exc:
+            if isinstance(exc, SourceBlocked):
+                blocked[ind.source] = str(exc)
+            store.record_error(ind.id, url, str(exc))
+            results.append(Result(ind.id, "errore", str(exc)))
+    if progress:
+        progress(1.0, None)
+    return results
