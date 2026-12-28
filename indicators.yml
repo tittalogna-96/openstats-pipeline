@@ -38,7 +38,7 @@ indicators:
   - {id: speranza_vita, name: Speranza di vita alla nascita, theme: Demografia, scope: europa, source: eurostat, dataset: demo_mlexpec, filters: {sex: T, age: Y_LT1, unit: YR}, unit: anni, decimals: 1, change: points, good: up}
 
   # ----------------------------------------------------------------- Economia
-  - {id: crescita_pil, euro: pil_reale, name: Crescita del PIL reale, theme: Economia, scope: europa, source: eurostat, dataset: nama_10_gdp, filters: {na_item: B1GQ, unit: CLV_PCH_PRE}, unit: "%", decimals: 1, change: points, good: up}
+  - {id: crescita_pil, name: Crescita del PIL reale, theme: Economia, scope: europa, source: eurostat, dataset: nama_10_gdp, filters: {na_item: B1GQ, unit: CLV_PCH_PRE}, unit: "%", decimals: 1, change: points, good: up}
   - {id: pil_reale, name: PIL reale (prezzi 2020), theme: Economia, scope: europa, source: eurostat, dataset: nama_10_gdp, filters: {na_item: B1GQ, unit: CLV20_MEUR}, unit: mld €, scale: 0.001, decimals: 0, change: percent, good: up, note: "Al netto dell'inflazione: adatto al confronto tra anni."}
   - {id: pil_nominale, name: PIL nominale, theme: Economia, scope: europa, source: eurostat, dataset: nama_10_gdp, filters: {na_item: B1GQ, unit: CP_MEUR}, unit: mld €, scale: 0.001, decimals: 0, change: percent, good: neutral, note: "A prezzi correnti: la variazione include l'inflazione."}
   - {id: pil_pro_capite, name: PIL reale pro capite (prezzi 2020), theme: Economia, scope: europa, source: eurostat, dataset: nama_10_pc, filters: {na_item: B1GQ, unit: CLV20_EUR_HAB}, unit: €, decimals: 0, change: percent, good: up, comparable: true}
