@@ -60,10 +60,18 @@ def update(catalog, store: Store, client: Client | None = None, force=False, pro
         if not force and _is_fresh(downloads, ind.id):
             results.append(Result(ind.id, "recente"))
             continue
+        if ind.values:
+            manual = [("IT", str(year), float(value), "") for year, value in ind.values.items()]
+            store.replace(ind.id, pd.DataFrame(manual, columns=["geo", "period", "value", "flag"]), ind.link)
+            results.append(Result(ind.id, "ok", "dati inseriti a mano"))
+            continue
         module = MODULES[ind.source]
         url = module.request(ind).prepare().url
         try:
             df = module.parse(fetch(ind), ind)
+            for geo, years in ind.breaks.items():
+                noted = (df["geo"] == geo) & df["period"].isin(years) & ~df["flag"].str.contains("b")
+                df.loc[noted, "flag"] += "b"
             if df.empty or "IT" not in set(df["geo"]):
                 raise ValueError("la fonte non ha restituito dati per l'Italia")
             store.replace(ind.id, df.assign(value=df["value"] * ind.scale), url)

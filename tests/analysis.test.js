@@ -62,3 +62,14 @@ test("rapporto tra due serie", () => {
   assert.deepEqual(A.ratio(num, den), { IT: [["2022", 15], ["2023", 20, "bp"]] });
   assert.deepEqual(A.ratio(num, den, 1000).IT[0], ["2022", 150]);
 });
+test("ogni criterio ha una spiegazione", () => {
+  const text = good => A.criterion({ unit: "%", decimals: 1, good });
+  assert.match(text("up"), /più alto/);
+  assert.match(text("down"), /più basso/);
+  assert.match(text(5), /si avvicina a 5,0%/);
+  assert.match(text("neutral"), /^Non valutato/);
+});
+test("somma di serie senza buchi", () => {
+  const a = { series: { IT: [["2022", 1], ["2023", 2]], FR: [["2023", 9]] } }, b = { series: { IT: [["2023", 5]] } };
+  assert.deepEqual(A.sum([a, b]), { IT: [["2023", 7]] });
+});

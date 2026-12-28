@@ -11,9 +11,9 @@ CATALOG = ROOT / "indicators.yml"
 DATABASE = ROOT / "data" / "openstats.db"
 SITE_DATA = ROOT / "site" / "data.js"
 
-SOURCES = {"eurostat": "Eurostat", "istat": "ISTAT", "bancaditalia": "Banca d'Italia"}
+SOURCES = {"eurostat": "Eurostat", "istat": "ISTAT", "bancaditalia": "Banca d'Italia", "interno": "Ministero dell'Interno"}
 _ALLOWED = {
-    "scope": {"europa", "territori", "mensile", "importi"},
+    "scope": {"europa", "territori", "mensile", "importi", "eta"},
     "source": set(SOURCES),
     "change": {"percent", "points"},
 }
@@ -30,7 +30,11 @@ class Indicator:
     source: str = ""
     dataset: str = ""
     ratio: tuple = ()  # (numeratore, denominatore): calcolato, non scaricato
-    group: str = ""  # importi: funzione, dettaglio, spesa, investimento, entrata
+    group: str = ""  # importi: funzione, dettaglio, spesa, investimento, entrata · eta: cittadini, tutti
+    national: bool = False  # indicatore dei territori mostrato anche per l'Italia
+    values: dict = field(default_factory=dict)  # dati inseriti a mano, solo per l'Italia
+    link: str = ""  # pagina della fonte dei dati inseriti a mano
+    breaks: dict = field(default_factory=dict)  # cambi di metodo dichiarati solo nelle note
     parent: str = ""  # importi di dettaglio: la funzione che li contiene
     good: str | float = "neutral"
     decimals: int = 1
@@ -73,6 +77,8 @@ def load_catalog(path: Path = CATALOG) -> list[Indicator]:
                 raise ValueError(f"Indicatore {ind.id}: {name} deve essere uno tra {sorted(allowed)}")
         if ind.good not in ("up", "down", "neutral") and not isinstance(ind.good, (int, float)):
             raise ValueError(f"Indicatore {ind.id}: good deve essere up, down, neutral o un valore obiettivo")
+        if bool(ind.values) != (ind.source == "interno") or (ind.values and not ind.link):
+            raise ValueError(f"Indicatore {ind.id}: i dati inseriti a mano richiedono source interno, values e link")
         seen.add(ind.id)
         catalog.append(ind)
     for ind in catalog:

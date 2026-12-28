@@ -10,6 +10,25 @@
     i.fetched = i.parts.map(p => p.fetched).sort()[0];
   }
   const ready = D.indicators.filter(i => i.series.IT);
+  // Criteri di valutazione: quelli del catalogo, con le eventuali modifiche salvate in questo browser.
+  const RULES = "openstats.criteri";
+  const standard = Object.fromEntries(D.indicators.map(i => [i.id, { good: i.good, why: i.why }]));
+  const validRule = g => ["up", "down", "neutral"].includes(g) || (typeof g === "number" && Number.isFinite(g));
+  let rules = {};
+  try { rules = JSON.parse(localStorage.getItem(RULES) || "{}") || {}; } catch { /* memoria non disponibile */ }
+  function applyRules() {
+    for (const i of D.indicators) {
+      i.custom = i.id in standard && validRule(rules[i.id]) && rules[i.id] !== standard[i.id].good;
+      Object.assign(i, i.custom ? { good: rules[i.id], why: "" } : standard[i.id]);
+    }
+  }
+  function saveRules() {
+    for (const id of Object.keys(rules)) if (!validRule(rules[id]) || rules[id] === standard[id]?.good) delete rules[id];
+    try { localStorage.setItem(RULES, JSON.stringify(rules)); } catch { /* vale solo per questa visita */ }
+    applyRules();
+    render(false);
+  }
+  applyRules();
   const byId = Object.fromEntries(ready.map(i => [i.id, i]));
   const main = document.getElementById("main");
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -23,7 +42,7 @@
   const month = p => p.length > 4 ? `${p.slice(5)}/${p.slice(0, 4)}` : p;
 
   const PAGES = [["panoramica", "Panoramica", overview], ["confronto", "Confronto tra anni", compare], ["territori", "Regioni e province", territories],
-    ["spesa", "Spesa pubblica", spending], ["rapporti", "Rapporti", ratios], ["europa", "Italia ed Europa", europe], ["mensili", "Dati mensili", monthly], ["dati", "Dati e fonti", data]];
+    ["spesa", "Spesa pubblica", spending], ["rapporti", "Rapporti", ratios], ["migrazioni", "Migrazioni", migration], ["europa", "Italia ed Europa", europe], ["mensili", "Dati mensili", monthly], ["criteri", "Criteri", criteria], ["dati", "Dati e fonti", data]];
 
   // ------------------------------------------------------------- indirizzo
   function route() {
@@ -63,8 +82,9 @@
   const datasets = ind => [...new Map(origins(ind).map(i => [i.source.dataset, i.source])).values()];
   const sourceLink = ind => { const s = origins(ind)[0].source; return ext(s.page, s.name, `Fonte di ${ind.name}: ${s.name}, dataset ${s.dataset}`); };
   const fullSource = ind => origins(ind).map(({ source: s, name }) => `${ext(s.page, `${s.name}, dataset ${s.dataset}`)} (${ext(s.data, "dati originali", `Dati originali: ${name}, dataset ${s.dataset}`)})`).join(" e ") + (ind.parts ? `. Rapporto calcolato da questa pagina: ${esc(ind.parts[0].name)} su ${esc(ind.parts[1].name)}` : "");
-  const source = ind => `<p class="source"><strong>Fonte:</strong> ${fullSource(ind)}. Scaricato il ${day(ind.fetched)}.${ind.note ? " " + esc(ind.note) : ""}</p>`;
-  const criterion = ind => `<p class="source"><strong>Valutazione:</strong> ${esc(A.criterion(ind))}</p>`;
+  const source = ind => `<p class="source"><strong>Fonte:</strong> ${fullSource(ind)}. ${ind.manual ? "Inserito a mano" : `Scaricato il ${day(ind.fetched)}`}.${ind.note ? " " + esc(ind.note) : ""}</p>`;
+  const criterion = ind => `<p class="source"><strong>Valutazione:</strong> ${esc(A.criterion(ind))}${ind.custom ? " (criterio modificato da te)" : ""} <a href="#criteri">Come funziona</a></p>`;
+  const customNotice = items => { const n = items.filter(i => i.custom).length; return n ? `<p class="notice">Qui ${n === 1 ? "un indicatore segue un criterio modificato" : `${n} indicatori seguono criteri modificati`} da te. <a href="#criteri">Rivedi i criteri</a></p>` : ""; };
   function breakNotice(ind, geos, from, to) {
     const found = geos.map(g => [g, A.breaks(ind, g, from, to)]).filter(x => x[1].length);
     if (!found.length) return "";
@@ -76,7 +96,7 @@
   const MEMORY = "openstats.nascosti";
   let hidden = new Set();
   try { hidden = new Set(JSON.parse(localStorage.getItem(MEMORY) || "[]")); } catch { /* memoria non disponibile */ }
-  const itemsFor = g => g === "IT" ? scope("europa") : scope("territori").filter(i => i.series[g]);
+  const itemsFor = g => g === "IT" ? [...scope("europa"), ...scope("territori").filter(i => i.national)] : scope("territori").filter(i => i.series[g]);
   const followed = g => itemsFor(g).filter(i => !hidden.has(i.id));
   function chooser(g) {
     const items = itemsFor(g), on = items.filter(i => !hidden.has(i.id)).length;
@@ -107,7 +127,7 @@
   const narrow = () => main.clientWidth < 600;
   // La fonte sta dentro al grafico, così resta anche nell'immagine salvata.
   const wrap = text => { const max = narrow() ? 42 : 110, out = [""]; for (const w of text.split(" ")) (out.at(-1) + w).length > max ? out.push(w + " ") : out[out.length - 1] += w + " "; return out.map(l => esc(l.trim())).join("<br>"); };
-  const heading = (ind, name = ind.name) => ({ text: `<b>${wrap(name)}</b><br>Fonte: ${esc(datasets(ind).map(s => `${s.name}, ${s.dataset}`).join(" e "))}${ind.parts ? " (elaborazione)" : ""}`, x: 0, xref: "container", xanchor: "left", y: 1, yref: "container", yanchor: "top", pad: { t: 18, l: 4 }, font: { size: 12, color: css("--muted") } });
+  const heading = (ind, name = ind.name) => ({ text: `<b>${wrap(name)}</b><br>${wrap(`Fonte: ${datasets(ind).map(s => `${s.name}, ${s.dataset}`).join(" e ")}${ind.parts ? " (elaborazione)" : ""}`)}`, x: 0, xref: "container", xanchor: "left", y: 1, yref: "container", yanchor: "top", pad: { t: 18, l: 4 }, font: { size: 12, color: css("--muted") } });
   function plot(id, traces, layout) {
     const axis = { gridcolor: css("--grid"), linecolor: css("--axis"), zerolinecolor: css("--axis"), automargin: true, fixedrange: true };
     const base = {
@@ -147,12 +167,14 @@
     plot(id, traces, { title: text, height: 440, showlegend: many, annotations, margin: { l: 8, r: annotations.length ? 130 : 20, t: many ? (narrow() ? 150 : 90) : 72, b: 8 },
       xaxis: isMonth ? { type: "date", hoverformat: "%m/%Y" } : yearAxis(lines.flatMap(l => l.pts.map(p => p[0]))), yaxis: { title: { text: unit } } });
   }
+  // Sul telefono i nomi lunghi perdono la parentesi e vanno a capo.
+  const tick = name => { if (!narrow() || name.length < 22) return esc(name); const out = [""]; for (const w of name.replace(/ \(.*/, "").split(" ")) (out.at(-1) + w).length > 20 ? out.push(w + " ") : out[out.length - 1] += w + " "; return out.map(l => esc(l.trim())).join("<br>"); };
   function ranking(id, rows, unit, decimals, text, signed = false) {
     rows = rows.filter(r => !A.missing(r[1])).sort((a, b) => a[1] - b[1]);
-    plot(id, [{ type: "bar", orientation: "h", x: rows.map(r => r[1]), y: rows.map(r => nome(r[0])), cliponaxis: false, textposition: "outside",
+    plot(id, [{ type: "bar", orientation: "h", x: rows.map(r => r[1]), y: rows.map(r => tick(nome(r[0]))), cliponaxis: false, textposition: "outside",
       text: rows.map(r => A.number(r[1], decimals, signed)), textfont: { color: css("--ink") }, hovertemplate: "%{y}: %{text}<extra></extra>",
       marker: { cornerradius: 4, color: rows.map(r => css(r[0] === "IT" ? "--s1" : "--rest")) } }],
-    { title: text, height: 26 * rows.length + 130, hovermode: "closest", bargap: 0.25, margin: { l: 8, r: 56, t: narrow() ? 72 : 56, b: 8 },
+    { title: text, height: (narrow() && rows.some(r => nome(r[0]).length > 21) ? 40 : 26) * rows.length + 130, hovermode: "closest", bargap: 0.25, margin: { l: 8, r: 56, t: narrow() ? 72 : 56, b: 8 },
       xaxis: { showgrid: true, title: { text: unit }, separatethousands: true, ...(rows.some(r => r[1] < 0) ? { range: [rows[0][1] * 1.25, Math.max(0, rows.at(-1)[1]) * 1.15 - rows[0][1] * 0.05] } : {}) }, yaxis: { showgrid: false, type: "category" } });
   }
 
@@ -181,19 +203,21 @@
 
   function overview(q) {
     const g = place(q), items = followed(g), all = itemsFor(g);
-    const rows = items.map(i => { const [y, v] = A.last(i, g); return [A.valueAt(i, g, String(y - 1)), v, i]; }), n = tally(rows);
+    // Il confronto è con la rilevazione precedente: di norma l'anno prima.
+    const earlier = i => A.points(i, g).at(-2) || [null, null];
+    const rows = items.map(i => [earlier(i)[1], A.last(i, g)[1], i]), n = tally(rows);
     main.innerHTML = `<h1>${g === "IT" ? "Come sta l'Italia" : `${esc(title(g))} in sintesi`}</h1>
-      <p class="lead">Ultimo dato ufficiale di ogni indicatore a confronto con l'anno prima: ${plural(n.better, "migliora", "migliorano")}, ${plural(n.worse, "peggiora", "peggiorano")}. Scegline uno per confrontarlo con il passato.</p>
-      <div class="filters">${territorySelect("t", "Territorio", g)}</div>${chooser(g)}` +
+      <p class="lead">Ultimo dato ufficiale di ogni indicatore a confronto con quello precedente: ${plural(n.better, "migliora", "migliorano")}, ${plural(n.worse, "peggiora", "peggiorano")}. Scegline uno per confrontarlo con il passato.</p>
+      <div class="filters">${territorySelect("t", "Territorio", g)}</div>${chooser(g)}${customNotice(items)}` +
       (items.length ? "" : `<p>${all.length ? "Nessun indicatore selezionato." : "Non ci sono ancora dati per questo territorio."}</p>`) +
       [...new Set(items.map(i => i.theme))].map(t => `<h2>${esc(t)}</h2><div class="cards">${items.filter(i => i.theme === t).map(ind => {
-        const [year, value] = A.last(ind, g), before = String(year - 1), old = A.valueAt(ind, g, before), italy = A.valueAt(ind, "IT", year);
+        const [year, value] = A.last(ind, g), [before, old] = earlier(ind), italy = A.valueAt(ind, "IT", year);
         const to = link("confronto", { t: g, i: ind.id, a: String(Math.max(+A.points(ind, g)[0][0], year - 10)), b: year });
         const average = g !== "IT" && italy !== null && !ind.level ? `<span class="delta flat">Italia: ${esc(A.withUnit(italy, ind))}</span>` : "";
         return `<div class="card link"><a class="name" href="${to}">${esc(ind.name)}, ${year}</a><span class="value">${A.number(value, ind.decimals)}${ind.unit === "%" ? "%" : ` <small>${esc(ind.unit)}</small>`}</span>` +
           (old === null ? "" : `<span class="delta ${tone(old, value, ind)}">${ARROWS[A.trend(old, value, ind)] || ""}${esc(A.changeText(A.change(old, value, ind), ind))} sul ${before}${ind.good === "neutral" ? "" : `, ${A.verdict(old, value, ind).toLowerCase()}`}</span>`) + average +
           spark(A.points(ind, g).slice(-15).map(p => p[1])) + `<span class="cite">Fonte: ${sourceLink(ind)}</span></div>`;
-      }).join("")}</div>`).join("") + `<p class="source">Le frecce indicano crescita o diminuzione. Verde: la situazione migliora. Rosso: peggiora. Grigio: stabile o non valutata.</p>`;
+      }).join("")}</div>`).join("") + `<p class="source">Le frecce indicano crescita o diminuzione. Verde: la situazione migliora. Rosso: peggiora. Grigio: stabile o non valutata. <a href="#criteri">Criteri di valutazione</a></p>`;
     bindChooser(g);
   }
 
@@ -208,7 +232,7 @@
     const other = rows.some(r => r[3].from !== a || r[3].to !== b), year = (used, asked) => used === asked ? "" : ` <small class="flat">(${used})</small>`;
     main.innerHTML = `<h1>${esc(g === "IT" ? "Italia" : title(g))}: ${a} e ${b} a confronto</h1>
       <p class="lead">Tra i due anni ${plural(n.better, "indicatore migliora", "indicatori migliorano")} e ${plural(n.worse, "peggiora", "peggiorano")}. ${plural(n.up, "valore è in crescita", "valori sono in crescita")}, ${plural(n.down, "è in diminuzione", "sono in diminuzione")}.${n.none ? ` Per ${n.none} non ci sono dati sufficienti.` : ""}</p>
-      <div class="filters">${territorySelect("t", "Territorio", g)}${select("a", "Dal", yearList(before), a)}${select("b", "Al", yearList(years.slice(1)), b)}</div>${chooser(g)}
+      <div class="filters">${territorySelect("t", "Territorio", g)}${select("a", "Dal", yearList(before), a)}${select("b", "Al", yearList(years.slice(1)), b)}</div>${chooser(g)}${customNotice(followed(g))}
       <h2>Tutti gli indicatori</h2><div class="panel scroll"><table class="stack"><thead><tr><th>Indicatore</th><th class="num">${a}</th><th class="num">${b}</th><th class="num">Differenza</th><th>Andamento</th><th>Situazione</th><th>Fonte</th></tr></thead><tbody>${rows.map(([x, y, i, s]) =>
         `<tr><td><a href="${link("confronto", { t: g, i: i.id, a, b })}" data-detail>${esc(i.name)}</a>${A.breaks(i, g, a, b).length ? " *" : ""}</td><td class="num">${esc(A.withUnit(x, i))}${year(s.from, a)}</td><td class="num">${esc(A.withUnit(y, i))}${year(s.to, b)}</td><td class="num">${esc(A.difference(x, y, i))}</td><td class="nowrap">${trend(x, y, i)}</td><td>${badge(x, y, i)}</td><td>${sourceLink(i)}</td></tr>`).join("")}</tbody></table></div>
       <p class="source">* Metodo di rilevazione cambiato nel periodo: confronto meno preciso.${other ? " Tra parentesi: anno usato al posto di quello scelto, perché il dato manca." : ""}</p>
@@ -320,7 +344,8 @@
   // Un nuovo indicatore calcolato, che cita entrambe le fonti.
   function derived(num, den, name) {
     const people = den.id === "popolazione"; // miliardi di euro su milioni di persone: migliaia di euro a testa
-    return { id: `${num.id}:${den.id}`, name, parts: [num, den], series: A.ratio(num, den, people ? 1000 : 100), good: "neutral", level: false,
+    const same = D.indicators.find(i => i.ratio?.[0] === num.id && i.ratio?.[1] === den.id);
+    return { id: `${num.id}:${den.id}`, name, parts: [num, den], series: A.ratio(num, den, people ? 1000 : 100), good: same?.good ?? "neutral", why: same?.why ?? "", custom: same?.custom, level: false,
       unit: people ? "€ per abitante" : den.id === "pil_nominale" ? "% del PIL" : "%", decimals: people ? 0 : 2, change: people ? "percent" : "points",
       note: people ? "A prezzi correnti: la crescita include l'inflazione." : "", fetched: [num.fetched, den.fetched].sort()[0] };
   }
@@ -342,10 +367,56 @@
       <div class="panel"><div id="c1"></div></div><div class="panel"><div id="c2"></div></div>
       <h2>Voce per voce</h2><div class="panel scroll"><table class="stack"><thead><tr><th>Voce</th><th class="num">${a}</th><th class="num">${b}</th><th class="num">Differenza</th><th>Andamento</th></tr></thead><tbody>${row(all, "italy")}${main10.map(r => row(r) + details.filter(d => d.i.parent === r.i.id && d.y !== null).sort((p, s) => s.y - p.y).map(d => row(d, "sub")).join("")).join("")}</tbody></table></div>
       <p class="source">Valori in: ${esc(all.ind.unit)}. Scegli una voce per vederne il peso nel tempo e negli altri Paesi. Le funzioni seguono la classificazione internazionale COFOG.</p>
-      <p class="source"><strong>Valutazione:</strong> spendere di più o di meno non è di per sé un miglioramento, quindi qui c'è solo l'andamento.</p>${source(m === "quota" ? { ...line(main10[0].i).ind, parts: [main10[0].i, total] } : main10[0].ind)}`;
+      <p class="source"><strong>Valutazione:</strong> spendere di più o di meno non è di per sé un miglioramento, quindi qui c'è solo l'andamento. Il giudizio sulle voci principali in rapporto al PIL si imposta nei <a href="#criteri">criteri</a>.</p>${source(m === "quota" ? { ...line(main10[0].i).ind, parts: [main10[0].i, total] } : main10[0].ind)}`;
     const text = name => { const h = main10[0].ind; return heading({ ...h, parts: h.parts }, `${name} (${where})`); };
     ranking("c1", main10.map(r => [r.i.name, r.y]), all.ind.unit, all.ind.decimals, text(`Spesa pubblica per funzione, ${b}`));
     ranking("c2", main10.map(r => [r.i.name, A.change(r.x, r.y, r.ind)]), A.changeUnit(all.ind).trim(), A.changeDecimals(all.ind), text(`Variazione dal ${a} al ${b}`), true);
+  }
+
+  // --------------------------------------------------------------- migrazioni
+  const BANDS = [["0-14 anni", ["0_14"]], ["15-24 anni", ["15_19", "20_24"]], ["25-34 anni", ["25_29", "30_34"]], ["35-44 anni", ["35_39", "40_44"]], ["45-64 anni", ["45_49", "50_54", "55_59", "60_64"]], ["65 anni e più", ["65"]]];
+  function migration(q) {
+    const g = D.countries.includes(q.get("p")) ? q.get("p") : "IT", who = q.get("c") === "tutti" ? "tutti" : "cittadini";
+    const list = ids => ids.map(id => byId[id]).filter(i => i && i.series[g]);
+    const flows = list(["emigrati_italiani", "rientri", "emigrati", "immigrati"]), status = list(["sbarchi", "irregolari", "respinti", "ordini_partenza", "rimpatri", "rimpatri_su_ordini", "asilo_domande", "asilo_accolte", "permessi", "cittadinanze"]);
+    const all = [...flows, ...status], { years, recent } = yearsOf(all, g), { a, b, before } = pair(q, years, recent);
+    const label = i => g === "IT" ? i.name.replace(/^Cittadini che/, "Italiani che") : i.name;
+    const year = (used, asked) => used === asked ? "" : ` <small class="flat">(${used})</small>`;
+    const rows = items => `<div class="panel scroll"><table class="stack"><thead><tr><th>Voce</th><th class="num">${a}</th><th class="num">${b}</th><th class="num">Differenza</th><th>Andamento</th>${items.some(i => i.good !== "neutral") ? "<th>Situazione</th>" : ""}<th>Fonte</th></tr></thead><tbody>${items.map(i => { const s = A.span(i, g, a, b);
+      return `<tr><td>${g === "IT" ? `<a href="${link("confronto", { i: i.id, a, b })}">${esc(label(i))}</a>` : esc(label(i))}${A.breaks(i, g, a, b).length ? " *" : ""}</td><td class="num">${A.number(s.x, i.decimals)}${i.unit === "%" && s.x !== null ? "%" : ""}${s.x === null ? "" : year(s.from, a)}</td><td class="num">${A.number(s.y, i.decimals)}${i.unit === "%" && s.y !== null ? "%" : ""}${s.y === null ? "" : year(s.to, b)}</td><td class="num">${esc(A.difference(s.x, s.y, i).replace(" persone", ""))}</td><td class="nowrap">${trend(s.x, s.y, i)}</td>${items.some(k => k.good !== "neutral") ? `<td>${badge(s.x, s.y, i)}</td>` : ""}<td>${sourceLink(i)}</td></tr>`; }).join("")}</tbody></table></div>`;
+    const notes = items => `<details><summary>Che cosa misura ogni voce</summary><div class="panel">${items.map(i => `<p class="source"><strong>${esc(label(i))}.</strong> ${esc(i.note || "")} Fonte: ${fullSource(i)}.</p>`).join("")}</div></details>`;
+    // Fasce di età: somma delle classi quinquennali di Eurostat.
+    const bands = BANDS.map(([name, ids]) => { const parts = ids.map(x => byId[`em_${who}_${x}`]); return parts.every(Boolean) ? { name, parts, series: A.sum(parts), unit: "persone", decimals: 0, change: "percent", good: "neutral", source: parts[0].source } : null; }).filter(x => x && x.series[g]?.length > 1);
+    let ages = "", ba, bb;
+    if (bands.length) {
+      const have = A.points(bands[0], g).map(p => p[0]); bb = have.filter(y => y <= b).at(-1) || have.at(-1); ba = have.find(y => y >= a && y < bb) || have[0];
+      const total = y => bands.reduce((s, x) => s + (A.valueAt(x, g, y) || 0), 0);
+      ages = `<div class="panel"><div id="c2"></div></div><div class="panel scroll"><table class="stack"><thead><tr><th>Età</th><th class="num">${ba}</th><th class="num">${bb}</th><th class="num">Quota ${bb}</th><th class="num">Differenza</th><th>Andamento</th></tr></thead><tbody>${bands.map(x => { const u = A.valueAt(x, g, ba), v = A.valueAt(x, g, bb);
+        return `<tr><td>${x.name}</td><td class="num">${A.number(u, 0)}</td><td class="num">${A.number(v, 0)}</td><td class="num">${A.number(v / total(bb) * 100, 0)}%</td><td class="num">${esc(A.difference(u, v, x).replace(" persone", ""))}</td><td class="nowrap">${trend(u, v, x)}</td></tr>`; }).join("")}</tbody></table></div>`;
+    }
+    const leaving = byId.emigrati_italiani, s = leaving && A.span(leaving, g, a, b), citizens = g === "IT" ? "italiani" : "cittadini", arrivals = byId.sbarchi;
+    main.innerHTML = `<h1>Chi parte e chi arriva</h1>
+      <p class="lead">${s && s.y !== null ? `${esc(nome(g))}: nel ${s.to} hanno lasciato il Paese <strong>${A.number(s.y, 0)}</strong> ${citizens}${s.x !== null && s.from !== s.to ? `; nel ${s.from} erano stati ${A.number(s.x, 0)}` : ""}.` : ""}</p>
+      <div class="filters">${select("p", "Paese", D.countries.filter(c => flows.length && leaving.series[c]).map(c => [c, nome(c)]), g)}${select("a", "Dal", yearList(before), a)}${select("b", "Al", yearList(years.slice(1)), b)}</div>
+      <h2>Partenze e arrivi</h2><div class="panel"><div id="c1"></div></div>${rows(flows)}${notes(flows)}
+      <h2>Chi parte, per età</h2><div class="filters">${select("c", "Chi", [["cittadini", g === "IT" ? "Solo italiani" : "Solo cittadini del Paese"], ["tutti", "Italiani e stranieri".replace("Italiani", g === "IT" ? "Italiani" : "Cittadini")]], who)}</div>${ages || `<p>Dato per età non disponibile per questo Paese.</p>`}
+      ${bands.length ? `<p class="source">Fasce ottenute sommando le classi di età di Eurostat.</p>${source({ ...bands[0], parts: null, source: bands[0].source, fetched: bands[0].parts[0].fetched, note: "", name: "Partenze per età" })}` : ""}
+      <h2>Ingressi irregolari, rimpatri, asilo e cittadinanza</h2>
+      <div class="notice"><strong>Come leggere questi dati.</strong> Nessuna fonte conta tutti gli ingressi irregolari. Gli sbarchi contano solo gli arrivi via mare; le persone «trovate in posizione irregolare» sono quelle individuate, anche dopo anni di soggiorno. Rimpatri, asilo e cittadinanza riguardano in gran parte persone arrivate in anni diversi: le voci non si possono sottrarre l'una dall'altra.</div>
+      ${rows(status)}<p class="source">* Metodo di rilevazione cambiato nel periodo. Tra parentesi: anno usato quando quello scelto manca.</p>
+      <div class="panel"><div id="c3"></div></div>${notes(status)}
+      <p class="source"><strong>Valutazione:</strong> per scelta, qui non c'è un giudizio standard. Puoi assegnarne uno a ogni voce nei <a href="#criteri">criteri</a>.</p>`;
+    const from = i => ({ geo: i.id, pts: A.points(i, g).filter(p => p[0] >= a && p[0] <= b) }), usable = items => items.map(from).filter(l => l.pts.length > 1);
+    const draw = (id, items, text) => { const lines = usable(items); if (!lines.length) return document.getElementById(id).closest(".panel").remove();
+      for (const i of items) D.names[i.id] = label(i);
+      const cites = { ...items[0], parts: null, name: text };
+      const from3 = [...new Map(items.map(i => [i.source.dataset, i.source])).values()];
+      lineChart(id, lines, items.map(i => i.id), "persone", 0, { ...heading(cites), text: `<b>${wrap(text)}</b><br>${wrap(`Fonte: ${from3.map(x => `${x.name}, ${x.dataset}`).join("; ")}`)}` }); };
+    draw("c1", flows, `Partenze e arrivi (${nome(g)})`);
+    draw("c3", list(["sbarchi", "irregolari", "ordini_partenza", "rimpatri", "cittadinanze"]), `Irregolari, rimpatri e cittadinanze (${nome(g)})`);
+    if (bands.length) { for (const x of bands) D.names[x.name] = x.name;
+      plot("c2", [[ba, "--rest"], [bb, "--s1"]].map(([y, c]) => ({ type: "bar", name: y, x: bands.map(x => x.name), y: bands.map(x => A.valueAt(x, g, y)), marker: { color: css(c), cornerradius: 4 }, hovertemplate: "%{y:,.0f}" })),
+        { title: heading({ ...bands[0], parts: null }, `${who === "cittadini" ? (g === "IT" ? "Italiani" : "Cittadini") : "Persone"} che lasciano il Paese, per età (${nome(g)})`), barmode: "group", bargap: 0.3, bargroupgap: 0.06, height: 380, showlegend: true, margin: { l: 8, r: 20, t: narrow() ? 120 : 90, b: 8 }, xaxis: { type: "category" }, yaxis: { title: { text: "persone" } } }); }
   }
 
   const EXAMPLES = [["imp_pensioni", "pil_nominale", "Pensioni sul PIL"], ["imp_pensioni", "imp_spesa", "Pensioni sulla spesa pubblica"], ["imp_sanita", "pil_nominale", "Sanità sul PIL"],
@@ -368,13 +439,13 @@
     main.innerHTML = `<h1>Quanto pesa ogni voce</h1><p class="lead">${esc(nome(g))}, ${b}. «${esc(num.name)}» vale ${say(y)}${two && x !== null ? `; nel ${a} erano ${people ? `${A.number(x, 0)} €` : `${A.number(x, x < 10 ? 2 : 1)} €`}` : ""}.</p>${form}
       <div class="filters">${select("p", "Paese", have.map(c => [c, nome(c)]), g)}${two ? select("a", "Dal", yearList(before), a) : ""}${select("b", "Al", yearList(two ? years.slice(1) : years), b)}</div>
       ${people ? `<p class="notice">Importi a prezzi correnti: la crescita include l'inflazione.</p>` : ""}${two ? breakNotice(ind, [g], a, b) : ""}
-      ${two ? `<div class="cards stats">${card(a, sentence(x, ind))}${card(b, sentence(y, ind))}${card("Differenza", esc(A.difference(x, y, ind)))}${card("Andamento", trend(x, y, ind))}</div>` : ""}
+      ${two ? `<div class="cards stats">${card(a, sentence(x, ind))}${card(b, sentence(y, ind))}${card("Differenza", esc(A.difference(x, y, ind)))}${card("Andamento", trend(x, y, ind))}${ind.good === "neutral" ? "" : card("Situazione", badge(x, y, ind))}</div>` : ""}
       <div class="panel"><div id="c1"></div></div>
       <h2>Paesi a confronto</h2><div class="panel scroll"><table class="stack"><thead><tr><th>Paese</th><th class="num">${a || "Prima"}</th><th class="num">${b}</th><th class="num">Differenza</th><th>Andamento</th></tr></thead><tbody>${have.map(c => { const u = two ? A.valueAt(ind, c, a) : null, v = A.valueAt(ind, c, b);
         return `<tr${c === g ? ' class="italy"' : ""}><td>${esc(nome(c))}</td><td class="num">${sentence(u, ind)}</td><td class="num">${sentence(v, ind)}</td><td class="num">${esc(A.difference(u, v, ind))}</td><td class="nowrap">${trend(u, v, ind)}</td></tr>`; }).join("")}</tbody></table></div>
       ${two ? `<h2>Che cosa ha mosso il rapporto (${esc(nome(g))})</h2><div class="panel scroll"><table class="stack"><thead><tr><th>Voce</th><th class="num">${a}</th><th class="num">${b}</th><th class="num">Differenza</th></tr></thead><tbody>${[num, den].map(i => { const u = A.valueAt(i, g, a), v = A.valueAt(i, g, b); return `<tr><td>${esc(i.name)}</td><td class="num">${sentence(u, i)}</td><td class="num">${sentence(v, i)}</td><td class="num">${esc(A.difference(u, v, i))}</td></tr>`; }).join("")}</tbody></table></div>
       <p class="source">Il rapporto scende anche quando la voce cresce, se il termine di paragone cresce di più.</p>` : ""}
-      ${[...new Set([num.note, den.note].filter(Boolean))].map(t => `<p class="source">${esc(t)}</p>`).join("")}${source(ind)}`;
+      ${[...new Set([num.note, den.note].filter(Boolean))].map(t => `<p class="source">${esc(t)}</p>`).join("")}${criterion(ind)}${source(ind)}`;
     lineChart("c1", lines, D.countries, ind.unit, ind.decimals, heading(ind, ind.name));
   }
 
@@ -389,7 +460,42 @@
     lineChart("c1", [{ geo: "IT", pts }], ["IT"], ind.unit, ind.decimals, heading(ind));
   }
 
-  const detail = i => ["europa", "importi"].includes(i.scope) ? "Paesi, annuale" : i.scope === "mensile" ? "Italia, mensile" : Object.keys(i.series).some(isProvince) ? "Regioni e province, annuale" : "Regioni, annuale";
+  const KINDS = [["up", "Più alto è meglio"], ["down", "Più basso è meglio"], ["target", "Vicino a un obiettivo"], ["neutral", "Non valutare"]];
+  function criteria() {
+    const groups = [["Italia ed Europa", scope("europa")], ["Regioni e province", scope("territori")], ["Dati mensili", scope("mensile")]];
+    const changed = ready.filter(i => i.custom).length;
+    const row = i => {
+      const kind = typeof i.good === "number" ? "target" : i.good;
+      return `<tr><td>${esc(i.name)}${i.custom ? ` <span class="tag">modificato</span>` : ""}</td>
+        <td><select data-rule="${i.id}" aria-label="Criterio per ${esc(i.name)}">${options(KINDS, kind)}</select>${kind === "target" ? ` <label class="goal">Obiettivo <input type="number" step="any" data-goal="${i.id}" value="${i.good}"> ${esc(i.unit)}</label>` : ""}</td>
+        <td>${esc(A.criterion(i))}${i.custom ? ` <button type="button" class="link" data-reset="${i.id}">Ripristina</button>` : ""}</td></tr>`;
+    };
+    main.innerHTML = `<h1>Criteri di valutazione</h1>
+      <p class="lead">I numeri vengono dalle fonti ufficiali. Il giudizio no: dipende da una regola, che qui puoi leggere e cambiare per ogni indicatore.</p>
+      <div class="panel scroll"><table><thead><tr><th>Giudizio</th><th>Quando compare</th></tr></thead><tbody>
+        <tr><td class="good">Migliora</td><td>Tra i due anni il valore si è mosso nella direzione considerata positiva, oppure si è avvicinato all'obiettivo.</td></tr>
+        <tr><td class="bad">Peggiora</td><td>Il valore si è mosso nella direzione opposta, oppure si è allontanato dall'obiettivo.</td></tr>
+        <tr><td class="flat">Stabile</td><td>I due valori, arrotondati come si leggono nella pagina, coincidono. Con un obiettivo: la distanza è rimasta uguale.</td></tr>
+        <tr><td class="flat">Non valutato</td><td>Una crescita o una diminuzione non è di per sé positiva o negativa. Resta visibile l'andamento.</td></tr>
+        <tr><td class="flat">n.d.</td><td>Manca il dato di uno dei due periodi.</td></tr></tbody></table></div>
+      <h2>Che cosa il giudizio non dice</h2>
+      <p class="text">Confronta solo due periodi, qualunque sia la causa e per quanto piccola sia la differenza: anche un decimo di punto basta per «migliora». Non dice se il livello è buono: un tasso alto che scende poco «migliora», ma resta alto. Nelle province piccole e negli anni eccezionali, come il 2020, conviene guardare l'andamento su più anni.</p>
+      <h2>Modifica i criteri</h2>
+      <p class="text">Le modifiche valgono subito in tutte le sezioni e restano in questo browser: chi apre la pagina o un tuo link vede i criteri standard.</p>
+      <p><button type="button" id="reset"${changed ? "" : " disabled"}>Ripristina tutti i criteri standard${changed ? ` (${changed} modificati)` : ""}</button></p>
+      ${groups.filter(x => x[1].length).map(([t, list]) => `<h3>${t}</h3>${[...new Set(list.map(i => i.theme))].map(theme => `<div class="panel scroll"><table class="stack rules"><thead><tr><th>${esc(theme)}</th><th>Criterio</th><th>Significato</th></tr></thead><tbody>${list.filter(i => i.theme === theme).map(row).join("")}</tbody></table></div>`).join("")}`).join("")}`;
+    main.querySelectorAll("[data-rule]").forEach(e => e.onchange = () => {
+      const id = e.dataset.rule, usual = standard[id].good;
+      // Un nuovo obiettivo parte dall'ultimo valore dell'Italia, da correggere a mano.
+      rules[id] = e.value !== "target" ? e.value : typeof usual === "number" ? usual : +A.last(byId[id], "IT")[1].toFixed(byId[id].decimals);
+      saveRules();
+    });
+    main.querySelectorAll("[data-goal]").forEach(e => e.onchange = () => { if (e.value !== "") rules[e.dataset.goal] = +e.value; saveRules(); });
+    main.querySelectorAll("[data-reset]").forEach(e => e.onclick = () => { delete rules[e.dataset.reset]; saveRules(); });
+    document.getElementById("reset").onclick = () => { rules = {}; saveRules(); };
+  }
+
+  const detail = i => i.manual ? "Italia, annuale" : ["europa", "importi", "eta"].includes(i.scope) ? "Paesi, annuale" : i.scope === "mensile" ? "Italia, mensile" : Object.keys(i.series).some(isProvince) ? "Regioni e province, annuale" : "Regioni, annuale";
   function data() {
     main.innerHTML = `<h1>Dati e fonti</h1><p class="lead">Scarica tutti i dati della pagina, oppure controlla da dove arriva ogni indicatore e quando è stato aggiornato.</p>
       <p><button id="csv" type="button">Scarica tutto in CSV</button></p><p class="source">Il file si apre con Excel. Nella colonna Nota: b = cambio di metodo, p = provvisorio, e = stima, d = definizione diversa.</p>
@@ -408,11 +514,11 @@
   }
 
   // ---------------------------------------------------------------- disegno
-  const needs = { spesa: "importi", rapporti: "importi", panoramica: "europa", confronto: "europa", europa: "europa", territori: "territori", mensili: "mensile" };
+  const needs = { migrazioni: "eta", spesa: "importi", rapporti: "importi", panoramica: "europa", confronto: "europa", europa: "europa", territori: "territori", mensili: "mensile" };
   function render(moved) {
     const { page, q } = route(), [, name, view] = PAGES.find(p => p[0] === page);
     const focused = document.activeElement?.dataset || {};
-    const again = ["key", "geo", "index", "follow", "all", "ord", "full"].filter(k => k in focused).map(k => `[data-${k}="${focused[k]}"]`)[0];
+    const again = ["key", "geo", "index", "follow", "all", "ord", "full", "rule", "goal"].filter(k => k in focused).map(k => `[data-${k}="${focused[k]}"]`)[0];
     document.title = `${name} | Italia in numeri`;
     document.getElementById("nav").innerHTML = PAGES.map(([id, t]) => `<a href="#${id}${q.has("t") && ["panoramica", "confronto"].includes(id) && ["panoramica", "confronto"].includes(page) ? `?t=${place(q)}` : ""}"${id === page ? ' aria-current="page"' : ""}>${t}</a>`).join("");
     if (needs[page] && !scope(needs[page]).length) {
@@ -423,6 +529,7 @@
       const now = (q.get("s") || "ITC45,ITE43,ITF33").split(",").filter(g => known(g));
       set({ s: [...new Set([...now, e.value])].join(",") });
     });
+    document.querySelector("nav a[aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
     // Sul telefono ogni riga diventa una scheda: serve il nome della colonna accanto al valore.
     main.querySelectorAll("table.stack").forEach(t => {
       const names = [...t.querySelectorAll("th")].map(th => th.textContent);

@@ -1,6 +1,7 @@
 import io
 import json
 import zipfile
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -15,7 +16,7 @@ from openstats.sources import MODULES, bancaditalia, eurostat, istat
 from openstats.storage import Store
 
 FULL = {i.id: i for i in config.load_catalog()}
-CATALOG = {k: i for k, i in FULL.items() if not i.ratio}
+CATALOG = {k: i for k, i in FULL.items() if not i.ratio and not i.values}
 
 
 def eurostat_body(geos=("IT", "DE"), extra=False):
@@ -66,10 +67,21 @@ def test_ratios_join_two_amounts_and_are_not_downloaded(tmp_path):
     ratios = [i for i in FULL.values() if i.ratio]
     assert ratios
     for ind in ratios:
-        assert all(CATALOG[p].unit == "mld €" for p in ind.ratio)
+        assert len({CATALOG[p].unit for p in ind.ratio}) == 1
     client = FakeClient(None)
     assert update(ratios, Store(tmp_path / "t.db"), client) == []
     assert client.calls == []
+
+
+def test_manual_values_and_declared_breaks(tmp_path):
+    store = Store(tmp_path / "t.db")
+    assert update([FULL["sbarchi"]], store, FakeClient(None))[0].status == "ok"
+    assert value(store, "sbarchi", "2016") == 181436
+    assert source(FULL["sbarchi"])["page"].startswith("https://www.interno.gov.it/")
+    ind = replace(CATALOG["debito_pil"], breaks={"IT": ["2025"]})
+    update([ind], store, FakeClient(lambda s: eurostat_body()))
+    flags = store.observations().query("indicator == 'debito_pil' and geo == 'IT'").set_index("period")["flag"]
+    assert flags["2025"] == "b" and flags["2024"] == "b"
 
 
 # ------------------------------------------------------------------- fonti

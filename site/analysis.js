@@ -53,6 +53,7 @@
     if (ind.why) return ind.why;
     if (ind.good === "up") return "Un valore più alto è considerato un miglioramento.";
     if (ind.good === "down") return "Un valore più basso è considerato un miglioramento.";
+    if (typeof ind.good === "number") return `Migliora se si avvicina a ${withUnit(ind.good, ind)}.`;
     return "Non valutato: una crescita o una diminuzione non è di per sé positiva o negativa.";
   }
 
@@ -93,12 +94,23 @@
     return series;
   }
 
+  // Somma di più serie, solo negli anni e nei territori presenti in tutte.
+  function sum(list) {
+    const series = {};
+    for (const g of Object.keys(list[0].series)) {
+      const pts = points(list[0], g).map(([y]) => [y, list.map(i => valueAt(i, g, y))])
+        .filter(p => !p[1].some(missing)).map(([y, v]) => [y, v.reduce((a, b) => a + b, 0)]);
+      if (pts.length) series[g] = pts;
+    }
+    return series;
+  }
+
   // Primo e ultimo anno, da `from` in poi, con un valore per tutti i territori.
   function commonYears(ind, geos, from) {
     if (!geos.length) return [];
     return points(ind, geos[0]).map(p => p[0]).filter(y => y >= from && geos.every(g => valueAt(ind, g, y) !== null));
   }
 
-  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, trend, verdict, difference, criterion, points, valueAt, last, span, breaks, yearlyChange, averageGrowth, ratio, commonYears };
+  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, trend, verdict, difference, criterion, points, valueAt, last, span, breaks, yearlyChange, averageGrowth, ratio, sum, commonYears };
   if (typeof module !== "undefined") module.exports = api; else root.A = api;
 })(this);
