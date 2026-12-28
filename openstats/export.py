@@ -5,7 +5,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .geo import COUNTRIES, REGIONS
+from .geo import COUNTRIES, PROVINCES, REGIONS, region_of
+from .sources import MODULES
 
 PREFIX = "window.OPENSTATS = "
 
@@ -14,6 +15,13 @@ def read(path: Path) -> dict:
     if not Path(path).exists():
         return {"indicators": []}
     return json.loads(Path(path).read_text(encoding="utf-8").removeprefix(PREFIX).rstrip().rstrip(";"))
+
+
+def sources(ind) -> list[dict]:
+    """Citazione completa: dataset, pagina della fonte e indirizzo esatto dei dati usati."""
+    module = MODULES[ind.source]
+    return [{"name": ind.source_name, "dataset": p.dataset, "page": module.page(p), "data": module.request(p).prepare().url}
+            for p in ind.parts()]
 
 
 def export(catalog, store, path: Path) -> int:
@@ -25,20 +33,20 @@ def export(catalog, store, path: Path) -> int:
     for ind in catalog:
         old = previous.get(ind.id, {})
         info = downloads.loc[ind.id] if ind.id in downloads.index else {"fetched_at": None, "error": ""}
-        series = {}
+        series, digits = {}, ind.decimals + 3
         for geo, group in obs[obs["indicator"] == ind.id].groupby("geo"):
-            series[geo] = [[p, round(v, 6), f] if f else [p, round(v, 6)]
+            series[geo] = [[p, round(v, digits), f] if f else [p, round(v, digits)]
                            for p, v, f in zip(group["period"], group["value"], group["flag"])]
         indicators.append({
             "id": ind.id, "name": ind.name, "theme": ind.theme, "scope": ind.scope,
-            "source": ind.source_name, "dataset": ind.dataset, "unit": ind.unit, "decimals": ind.decimals,
+            "sources": sources(ind), "why": ind.why, "unit": ind.unit, "decimals": ind.decimals,
             "change": ind.change, "good": ind.good, "note": ind.note, "level": ind.is_level,
             "fetched": (info["fetched_at"] if series else None) or old.get("fetched"),
             "error": info["error"], "series": series or old.get("series", {}),
         })
     data = {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "countries": list(catalog[0].countries), "regions": list(REGIONS),
-            "names": COUNTRIES | REGIONS, "indicators": indicators}
+            "provinces": {p: region_of(p) for p in PROVINCES}, "names": COUNTRIES | REGIONS | PROVINCES, "indicators": indicators}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(PREFIX + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n", encoding="utf-8")
     return sum(bool(i["series"]) for i in indicators)

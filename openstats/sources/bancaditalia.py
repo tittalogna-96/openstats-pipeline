@@ -14,6 +14,11 @@ def request(ind) -> Request:
     return Request("GET", BASE + ind.dataset)
 
 
+def page(ind) -> str:
+    return ("https://infostat.bancaditalia.it/inquiry/home?spyglass/taxo:CUBESET=&ITEMSELEZ="
+            f"{ind.dataset}:true&OPEN=true/&ep:LC=IT&COMM=BANKITALIA&ENV=LIVE&CTX=DIFF&IDX=2&/view:CUBEIDS={ind.dataset}")
+
+
 def parse(body: bytes, ind) -> pd.DataFrame:
     with zipfile.ZipFile(io.BytesIO(body)) as archive:
         name = next(n for n in archive.namelist() if n.lower().endswith(".csv"))

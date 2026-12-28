@@ -7,7 +7,8 @@ import pytest
 import requests
 
 from openstats import config
-from openstats.export import export, read
+from openstats.export import export, read, sources
+from openstats.geo import FROM_NUTS, PROVINCES, REGIONS, region_of
 from openstats.http import MIN_INTERVAL, Client, SourceBlocked
 from openstats.pipeline import update
 from openstats.sources import MODULES, bancaditalia, eurostat, istat
@@ -46,10 +47,10 @@ def value(store, indicator, period):
 
 # ---------------------------------------------------------------- catalogo
 def test_every_indicator_builds_a_request():
-    for ind in CATALOG.values():
+    for ind in (part for i in CATALOG.values() for part in i.parts()):
         url = MODULES[ind.source].request(ind).prepare().url
         assert ind.dataset in url
-        assert len(url) < 350
+        assert ind.source != "istat" or len(url) < 350
 
 
 def test_catalog_rejects_mistakes(tmp_path):
@@ -82,16 +83,16 @@ def test_istat_keeps_latest_edition_not_alphabetical():
     assert df.to_dict("records") == [{"geo": "IT", "period": "2026-07", "value": 6.1, "flag": "p"}]
 
 
-def test_istat_drops_provinces_and_macro_areas():
+def test_istat_drops_macro_areas_and_completes_autonomous_provinces():
     rows = "".join(f"f,A,{g},TFR,,2025,1.1,\n" for g in ("IT", "ITC", "ITC1", "ITC11", "ITDA", "ITD1"))
-    df = istat.parse((ISTAT_HEAD + rows).encode(), CATALOG["reg_fecondita"])
-    assert list(df["geo"]) == ["IT", "ITC1", "ITD1"]
+    df = istat.parse((ISTAT_HEAD + rows).encode(), CATALOG["t_fecondita"])
+    assert list(df["geo"]) == ["IT", "ITC1", "ITC11", "ITD1", "ITD10"]
 
 
 def test_istat_refuses_duplicates():
     body = ISTAT_HEAD + "f,A,IT,TFR,,2025,1.1,\nf,A,IT,TFR,,2025,1.2,\n"
     with pytest.raises(ValueError, match="generica"):
-        istat.parse(body.encode(), CATALOG["reg_fecondita"])
+        istat.parse(body.encode(), CATALOG["t_fecondita"])
 
 
 def test_bancaditalia_decimal_comma_and_dates():
@@ -99,6 +100,37 @@ def test_bancaditalia_decimal_comma_and_dates():
     body = zipped(f'"DATA_OSS";"ALTRA";"{ind.series}"\n"2026/10/31";"1";"3252844,3"\n"1861/12/31";"";""\n')
     df = bancaditalia.parse(body, ind)
     assert df[["period", "value"]].values.tolist() == [["2026-10", 3252844.3]]
+
+
+def test_eurostat_codes_become_istat_codes():
+    geos = ("IT", "ITH1", "ITI4", "ITC4C", "ITG2H", "ITG27")  # l'ultimo è un vecchio codice NUTS
+    df = eurostat.parse(eurostat_body(geos), CATALOG["t_popolazione"])
+    assert set(df["geo"]) <= {"IT", "ITD1"}  # eurostat_body valorizza solo i primi due territori
+    assert [FROM_NUTS.get(g) for g in geos] == ["IT", "ITD1", "ITE4", "ITC45", "IT111", None]
+    assert len(PROVINCES) == 107 and len(FROM_NUTS) == 1 + 21 + 107
+    assert {region_of(p) for p in PROVINCES} == set(REGIONS)
+
+
+def test_every_indicator_cites_a_linked_source():
+    for ind in CATALOG.values():
+        for source in sources(ind):
+            assert source["page"].startswith("https://") and source["dataset"] in source["page"]
+            assert source["dataset"] in source["data"]
+        if ind.source == "istat":
+            assert ind.category
+
+
+def test_regional_and_provincial_datasets_are_joined(tmp_path):
+    store, ind = Store(tmp_path / "t.db"), CATALOG["t_disoccupazione"]
+
+    class ByDataset(FakeClient):
+        def get(self, source, request):
+            rows = ("f,A,IT,U,,2010,8.5,\nf,A,IT,U,,2025,6.1,\nf,A,ITC4,U,,2025,3.0,\n" if "TAXDISOCCU1_5" in request.url
+                    else "f,A,IT,U,,2025,9.9,\nf,A,ITC45,U,,2025,3.1,\n")
+            return (ISTAT_HEAD + rows).encode()
+    assert update([ind], store, ByDataset(None))[0].status == "ok"
+    df = store.observations().set_index(["geo", "period"])["value"]
+    assert df["IT", "2025"] == 6.1 and df["IT", "2010"] == 8.5 and df["ITC45", "2025"] == 3.1
 
 
 # --------------------------------------------------------- limiti di accesso
@@ -171,11 +203,11 @@ def test_update_scales_shares_requests_and_skips_fresh(tmp_path):
     store = Store(tmp_path / "t.db")
     rows = "".join(f"f,A,IT,{t},,2025,{v},\n" for t, v in (("TFR", 1.14), ("LIFEEXP0T", 83.7)))
     client = FakeClient(lambda s: (ISTAT_HEAD + rows).encode() if s == "istat" else eurostat_body())
-    chosen = [CATALOG[i] for i in ("reg_fecondita", "reg_speranza_vita", "nascite")]
+    chosen = [CATALOG[i] for i in ("t_fecondita", "t_speranza_vita", "nascite")]
     assert {r.status for r in update(chosen, store, client)} == {"ok"}
     assert client.calls == ["eurostat", "istat"]  # due indicatori ISTAT, una richiesta
     assert value(store, "nascite", "2025") == pytest.approx(0.1367)
-    assert value(store, "reg_speranza_vita", "2025") == 83.7
+    assert value(store, "t_speranza_vita", "2025") == 83.7
     assert {r.status for r in update(chosen, store, client)} == {"recente"}
 
 

@@ -38,6 +38,22 @@ def update(catalog, store: Store, client: Client | None = None, force=False, pro
     bodies: dict[str, bytes | Exception] = {}
     blocked: dict[str, str] = {}
     results = []
+
+    def fetch(part) -> bytes:
+        """Una sola richiesta per indirizzo, anche se fallisce o se serve a più indicatori."""
+        request = MODULES[part.source].request(part)
+        url = request.prepare().url
+        if part.source in blocked:
+            raise RuntimeError(blocked[part.source])
+        if url not in bodies:
+            try:
+                bodies[url] = client.get(part.source, request)
+            except Exception as exc:
+                bodies[url] = exc
+        if isinstance(bodies[url], Exception):
+            raise bodies[url]
+        return bodies[url]
+
     for number, ind in enumerate(queue):
         if progress:
             progress(number / len(queue), ind)
@@ -45,19 +61,11 @@ def update(catalog, store: Store, client: Client | None = None, force=False, pro
             results.append(Result(ind.id, "recente"))
             continue
         module = MODULES[ind.source]
-        request = module.request(ind)
-        url = request.prepare().url
+        url = module.request(ind).prepare().url
         try:
-            if ind.source in blocked:
-                raise RuntimeError(blocked[ind.source])
-            if url not in bodies:
-                try:
-                    bodies[url] = client.get(ind.source, request)
-                except Exception as exc:
-                    bodies[url] = exc  # non ripetere una richiesta già fallita
-            if isinstance(bodies[url], Exception):
-                raise bodies[url]
-            df = module.parse(bodies[url], ind)
+            frames = [module.parse(fetch(part), part) for part in ind.parts()]
+            # Dove i due dataset si sovrappongono vale il primo, che ha la serie più lunga.
+            df = pd.concat(frames).drop_duplicates(["geo", "period"]).reset_index(drop=True)
             if df.empty or "IT" not in set(df["geo"]):
                 raise ValueError("la fonte non ha restituito dati per l'Italia")
             store.replace(ind.id, df.assign(value=df["value"] * ind.scale), url)

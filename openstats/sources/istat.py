@@ -11,7 +11,7 @@ import re
 import pandas as pd
 from requests import Request
 
-from ..geo import REGIONS
+from ..geo import italian_only
 
 BASE = "https://esploradati.istat.it/SDMXWS/rest/data/"
 
@@ -19,6 +19,13 @@ BASE = "https://esploradati.istat.it/SDMXWS/rest/data/"
 def request(ind) -> Request:
     return Request("GET", f"{BASE}{ind.dataset}/{ind.key}",
                    headers={"Accept": "application/vnd.sdmx.data+csv;version=1.0.0"})
+
+
+def page(ind) -> str:
+    """Tabella del dataset su IstatData."""
+    scheme, _, path = ind.category.partition("/")
+    return (f"https://esploradati.istat.it/databrowser/#/it/dw/categories/IT1,{scheme},1.0/{path}"
+            f"/IT1,{ind.dataset},1.0")
 
 
 def _edition_order(edition: str) -> tuple:
@@ -33,12 +40,12 @@ def parse(body: bytes, ind) -> pd.DataFrame:
     if "EDITION" in df and not df.empty:
         # ISTAT conserva anche le stime superate: si tiene solo l'ultima edizione.
         df = df[df["EDITION"] == max(df["EDITION"].unique(), key=_edition_order)]
-    df = df[df["REF_AREA"].isin(["IT", *REGIONS])]
     out = pd.DataFrame({
         "geo": df["REF_AREA"], "period": df["TIME_PERIOD"],
         "value": pd.to_numeric(df["OBS_VALUE"], errors="coerce"),
         "flag": df["OBS_STATUS"] if "OBS_STATUS" in df else "",
-    }).dropna(subset=["value"]).reset_index(drop=True)
+    }).dropna(subset=["value"])
+    out = italian_only(out)
     if out.duplicated(["geo", "period"]).any():
         raise ValueError("più valori per lo stesso anno e territorio: chiave SDMX troppo generica")
     return out

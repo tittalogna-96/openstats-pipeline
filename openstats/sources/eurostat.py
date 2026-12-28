@@ -7,12 +7,21 @@ import numpy as np
 import pandas as pd
 from requests import Request
 
+from ..geo import FROM_NUTS, PROVINCES, REGIONS, italian_only, to_nuts
+
 BASE = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/"
 
 
 def request(ind) -> Request:
-    params = [*ind.filters.items(), *(("geo", c) for c in ind.countries), ("freq", "A"), ("lang", "EN")]
+    geos = ind.countries
+    if ind.scope == "territori":
+        geos = ["IT", *(to_nuts(c) for c in [*REGIONS, *(PROVINCES if ind.provincial else [])])]
+    params = [*ind.filters.items(), *(("geo", c) for c in geos), ("freq", "A"), ("lang", "EN")]
     return Request("GET", BASE + ind.dataset, params=params)
+
+
+def page(ind) -> str:
+    return f"https://ec.europa.eu/eurostat/databrowser/view/{ind.dataset}/default/table?lang=en"
 
 
 def parse(body: bytes, ind) -> pd.DataFrame:
@@ -35,4 +44,5 @@ def parse(body: bytes, ind) -> pd.DataFrame:
         cell = dict(zip(dims, np.unravel_index(int(pos), sizes)))
         rows.append((labels["geo"][cell["geo"]], labels["time"][cell["time"]],
                      float(number), status.get(pos, "") if isinstance(status, dict) else ""))
-    return pd.DataFrame(rows, columns=["geo", "period", "value", "flag"])
+    df = pd.DataFrame(rows, columns=["geo", "period", "value", "flag"])
+    return italian_only(df, FROM_NUTS) if ind.scope == "territori" else df
