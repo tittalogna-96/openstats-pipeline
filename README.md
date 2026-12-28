@@ -22,12 +22,14 @@ Lo stesso pulsante serve per aggiornare i dati senza aspettare il lunedì.
 
 | Sezione | Contenuto |
 |---|---|
-| Panoramica | Ultimo valore di ogni indicatore, variazione annua, andamento |
-| Confronto tra anni | Due anni a scelta: differenze, media annua, dettaglio con grafici |
+| Panoramica | Italia, una regione o una provincia: ultimo valore, variazione annua, situazione |
+| Confronto tra anni | Due anni a scelta per qualsiasi territorio: differenza, crescita o diminuzione, miglioramento o peggioramento |
+| Regioni e province | Tutte le regioni, tutte le province (anche di una sola regione) o solo i territori scelti |
 | Italia ed Europa | Italia, UE, Germania, Francia e Spagna |
-| Regioni | Classifica, andamento e variazioni regionali |
 | Dati mensili | Debito pubblico e disoccupazione, mese per mese |
-| Dati e fonti | Download in CSV e stato di ogni fonte |
+| Dati e fonti | Download in CSV, stato e link di ogni fonte |
+
+In Panoramica e Confronto si sceglie quali indicatori seguire; la scelta resta nel browser. Ogni valore cita la fonte con il link alla tabella ufficiale e all'indirizzo esatto dei dati usati.
 
 Ogni grafico si salva in PNG con l'icona della fotocamera. L'indirizzo cambia con le scelte fatte: copiandolo si condivide esattamente quella vista.
 
@@ -35,8 +37,8 @@ Ogni grafico si salva in PNG con l'icona della fotocamera. L'indirizzo cambia co
 
 | Fonte | Usata per | Accesso |
 |---|---|---|
-| [Eurostat](https://ec.europa.eu/eurostat) | Serie nazionali ed europee | API Statistics (JSON-stat) |
-| [ISTAT](https://esploradati.istat.it) | Dati regionali, disoccupazione mensile | Web service SDMX |
+| [Eurostat](https://ec.europa.eu/eurostat) | Serie nazionali ed europee; popolazione, PIL, istruzione e povertà dei territori | API Statistics (JSON-stat) |
+| [ISTAT](https://esploradati.istat.it) | Demografia e lavoro di regioni e province, disoccupazione mensile | Web service SDMX |
 | [Banca d'Italia](https://www.bancaditalia.it/statistiche/basi-dati/bds/) | Debito pubblico mensile | Export della Base Dati Statistica |
 
 Le serie nazionali arrivano da Eurostat, a cui l'ISTAT trasmette i dati italiani, perché così sono calcolate allo stesso modo per tutti i Paesi.
@@ -53,7 +55,9 @@ Basta una voce in [`indicators.yml`](indicators.yml), senza toccare il codice:
    unit: "% del PIL", decimals: 2, change: points, good: up}
 ```
 
-I campi sono spiegati all'inizio del file. Per Eurostat i filtri devono fissare tutte le dimensioni tranne Paese e anno: se ne manca una, il programma lo segnala.
+I campi sono spiegati all'inizio del file. Per Eurostat i filtri devono fissare tutte le dimensioni tranne territorio e anno: se ne manca una, il programma lo segnala. Con `scope: territori` l'indicatore compare per le regioni, e anche per le province se il dataset le contiene.
+
+Quando il catalogo cambia in un ramo, GitHub prova da solo il download dalle fonti vere e salva i dati nel ramo.
 
 ## Sul proprio PC (facoltativo)
 
@@ -77,7 +81,8 @@ WHERE indicator = 'nascite' AND geo = 'IT' AND a.period = '2015' AND b.period = 
 - **PIL**: per confrontare gli anni usa quello reale; quello nominale include l'inflazione.
 - **Cambi di metodo**: se la fonte segnala un'interruzione nella serie, la pagina lo indica. ISTAT non sempre la riporta nei dati scaricati.
 - **Revisioni**: le fonti correggono anche gli anni passati, e ogni aggiornamento riscarica la serie completa.
-- **Migliora / Peggiora**: dipende dal campo `good` del catalogo. Gli indicatori senza una direzione condivisa, come popolazione e inflazione, restano neutri.
+- **Migliora / Peggiora**: dipende dal campo `good` del catalogo, e la pagina mostra sempre il criterio. `up` e `down` indicano la direzione positiva, un numero indica un obiettivo a cui avvicinarsi (l'inflazione al 2%), `neutral` nessun giudizio (popolazione, migrazioni, età media).
+- **Province**: istruzione e povertà sono pubblicate solo per regione. I dati ISTAT sul lavoro dei territori partono dal 2018 e nelle province piccole oscillano di più. La Sardegna è divisa nelle cinque province in vigore fino alla riforma più recente.
 
 ## Sviluppo
 

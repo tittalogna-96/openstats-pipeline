@@ -39,15 +39,15 @@ def update(catalog, store: Store, client: Client | None = None, force=False, pro
     blocked: dict[str, str] = {}
     results = []
 
-    def fetch(part) -> bytes:
+    def fetch(ind) -> bytes:
         """Una sola richiesta per indirizzo, anche se fallisce o se serve a più indicatori."""
-        request = MODULES[part.source].request(part)
+        request = MODULES[ind.source].request(ind)
         url = request.prepare().url
-        if part.source in blocked:
-            raise RuntimeError(blocked[part.source])
+        if ind.source in blocked:
+            raise RuntimeError(blocked[ind.source])
         if url not in bodies:
             try:
-                bodies[url] = client.get(part.source, request)
+                bodies[url] = client.get(ind.source, request)
             except Exception as exc:
                 bodies[url] = exc
         if isinstance(bodies[url], Exception):
@@ -63,9 +63,7 @@ def update(catalog, store: Store, client: Client | None = None, force=False, pro
         module = MODULES[ind.source]
         url = module.request(ind).prepare().url
         try:
-            frames = [module.parse(fetch(part), part) for part in ind.parts()]
-            # Dove i due dataset si sovrappongono vale il primo, che ha la serie più lunga.
-            df = pd.concat(frames).drop_duplicates(["geo", "period"]).reset_index(drop=True)
+            df = module.parse(fetch(ind), ind)
             if df.empty or "IT" not in set(df["geo"]):
                 raise ValueError("la fonte non ha restituito dati per l'Italia")
             store.replace(ind.id, df.assign(value=df["value"] * ind.scale), url)

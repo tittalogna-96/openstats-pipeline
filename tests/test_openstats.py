@@ -7,7 +7,7 @@ import pytest
 import requests
 
 from openstats import config
-from openstats.export import export, read, sources
+from openstats.export import export, read, source
 from openstats.geo import FROM_NUTS, PROVINCES, REGIONS, region_of
 from openstats.http import MIN_INTERVAL, Client, SourceBlocked
 from openstats.pipeline import update
@@ -47,7 +47,7 @@ def value(store, indicator, period):
 
 # ---------------------------------------------------------------- catalogo
 def test_every_indicator_builds_a_request():
-    for ind in (part for i in CATALOG.values() for part in i.parts()):
+    for ind in CATALOG.values():
         url = MODULES[ind.source].request(ind).prepare().url
         assert ind.dataset in url
         assert ind.source != "istat" or len(url) < 350
@@ -113,24 +113,10 @@ def test_eurostat_codes_become_istat_codes():
 
 def test_every_indicator_cites_a_linked_source():
     for ind in CATALOG.values():
-        for source in sources(ind):
-            assert source["page"].startswith("https://") and source["dataset"] in source["page"]
-            assert source["dataset"] in source["data"]
-        if ind.source == "istat":
-            assert ind.category
-
-
-def test_regional_and_provincial_datasets_are_joined(tmp_path):
-    store, ind = Store(tmp_path / "t.db"), CATALOG["t_disoccupazione"]
-
-    class ByDataset(FakeClient):
-        def get(self, source, request):
-            rows = ("f,A,IT,U,,2010,8.5,\nf,A,IT,U,,2025,6.1,\nf,A,ITC4,U,,2025,3.0,\n" if "TAXDISOCCU1_5" in request.url
-                    else "f,A,IT,U,,2025,9.9,\nf,A,ITC45,U,,2025,3.1,\n")
-            return (ISTAT_HEAD + rows).encode()
-    assert update([ind], store, ByDataset(None))[0].status == "ok"
-    df = store.observations().set_index(["geo", "period"])["value"]
-    assert df["IT", "2025"] == 6.1 and df["IT", "2010"] == 8.5 and df["ITC45", "2025"] == 3.1
+        cited = source(ind)
+        assert cited["page"].startswith("https://") and cited["dataset"] in cited["page"]
+        assert cited["dataset"] in cited["data"]
+        assert ind.source != "istat" or ind.category
 
 
 # --------------------------------------------------------- limiti di accesso

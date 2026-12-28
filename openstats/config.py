@@ -1,7 +1,7 @@
 """Lettura e controllo del catalogo indicators.yml."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
@@ -39,17 +39,12 @@ class Indicator:
     why: str = ""  # criterio di valutazione, mostrato nella pagina
     category: str = ""  # istat: percorso del dataset su IstatData, per il link
     provincial: bool = False  # eurostat: chiedere anche le province
-    provinces: dict = field(default_factory=dict)  # istat: dataset, key e category con i dati provinciali
     comparable: bool = False  # True se i livelli sono confrontabili tra Paesi
     countries: tuple = ()
 
     @property
     def source_name(self) -> str:
         return SOURCES[self.source]
-
-    def parts(self) -> list[Indicator]:
-        """Le richieste necessarie: una, o due se le province stanno in un dataset separato."""
-        return [self, replace(self, **self.provinces, provinces={})] if self.provinces else [self]
 
     @property
     def is_level(self) -> bool:

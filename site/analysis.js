@@ -13,11 +13,12 @@
   }
   const withUnit = (v, ind) => missing(v) ? "n.d." : number(v, ind.decimals) + (ind.unit.startsWith("%") ? "" : " ") + ind.unit;
 
-  // Variazione in % oppure nell'unità dell'indicatore.
+  // Variazione in % oppure nell'unità dell'indicatore. Le differenze partono dai valori
+  // arrotondati, così tornano con quelli che si leggono nella pagina.
   function change(a, b, ind) {
     if (missing(a) || missing(b)) return null;
     if (ind.change === "percent") return a ? (b / a - 1) * 100 : null;
-    return b - a;
+    return round(round(b, ind.decimals) - round(a, ind.decimals), ind.decimals);
   }
   const changeUnit = ind => ind.change === "percent" ? "%" : ind.unit.startsWith("%") ? " p.p." : " " + ind.unit;
   const changeText = (d, ind) => missing(d) ? "n.d." : number(d, changeDecimals(ind), true) + changeUnit(ind);
@@ -46,7 +47,7 @@
     const d = change(a, b, ind);
     if (missing(d)) return "n.d.";
     if (ind.change !== "percent") return changeText(d, ind);
-    return `${number(b - a, ind.decimals, true)} ${ind.unit} (${changeText(d, ind)})`;
+    return `${number(round(b, ind.decimals) - round(a, ind.decimals), ind.decimals, true)} ${ind.unit} (${changeText(d, ind)})`;
   }
   function criterion(ind) {
     if (ind.why) return ind.why;
@@ -58,6 +59,14 @@
   const points = (ind, geo) => ind.series[geo] || [];
   const valueAt = (ind, geo, period) => { const p = points(ind, geo).find(x => x[0] === period); return p ? p[1] : null; };
   const last = (ind, geo) => points(ind, geo).at(-1);
+
+  // Valori ai due estremi del periodo. Se un anno manca vale il più vicino dentro il periodo.
+  function span(ind, geo, a, b) {
+    const inside = points(ind, geo).filter(p => p[0] >= a && p[0] <= b);
+    if (inside.length < 2) return { from: a, to: b, x: valueAt(ind, geo, a), y: valueAt(ind, geo, b) };
+    const [from, x] = inside[0], [to, y] = inside.at(-1);
+    return { from, to, x, y };
+  }
 
   // Interruzioni dopo `from` e fino a `to`: rendono i valori meno confrontabili.
   const breaks = (ind, geo, from, to) =>
@@ -76,6 +85,6 @@
     return points(ind, geos[0]).map(p => p[0]).filter(y => y >= from && geos.every(g => valueAt(ind, g, y) !== null));
   }
 
-  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, trend, verdict, difference, criterion, points, valueAt, last, breaks, yearlyChange, averageGrowth, commonYears };
+  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, trend, verdict, difference, criterion, points, valueAt, last, span, breaks, yearlyChange, averageGrowth, commonYears };
   if (typeof module !== "undefined") module.exports = api; else root.A = api;
 })(this);

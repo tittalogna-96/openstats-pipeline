@@ -48,3 +48,11 @@ test("differenza assoluta e percentuale", () => {
   assert.equal(A.difference(485.8, 355.4, births), "−130,4 migliaia (−26,8%)");
   assert.equal(A.difference(134.3, 136.7, debt), "+2,4 p.p.");
 });
+test("le differenze tornano con i valori mostrati", () => {
+  const rate = { unit: "%", decimals: 1, change: "points", good: "up" };
+  assert.equal(A.difference(74.64, 78.46, rate), "+3,9 p.p."); // 74,6 -> 78,5
+});
+test("se manca un anno si usa il più vicino dentro il periodo", () => {
+  assert.deepEqual(A.span(debt, "IT", "2020", "2024"), { from: "2022", to: "2023", x: 138.4, y: 134 });
+  assert.equal(A.span(debt, "DE", "2024", "2025").x, null);
+});

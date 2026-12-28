@@ -17,11 +17,11 @@ def read(path: Path) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8").removeprefix(PREFIX).rstrip().rstrip(";"))
 
 
-def sources(ind) -> list[dict]:
+def source(ind) -> dict:
     """Citazione completa: dataset, pagina della fonte e indirizzo esatto dei dati usati."""
     module = MODULES[ind.source]
-    return [{"name": ind.source_name, "dataset": p.dataset, "page": module.page(p), "data": module.request(p).prepare().url}
-            for p in ind.parts()]
+    return {"name": ind.source_name, "dataset": ind.dataset, "page": module.page(ind),
+            "data": module.request(ind).prepare().url}
 
 
 def export(catalog, store, path: Path) -> int:
@@ -39,7 +39,7 @@ def export(catalog, store, path: Path) -> int:
                            for p, v, f in zip(group["period"], group["value"], group["flag"])]
         indicators.append({
             "id": ind.id, "name": ind.name, "theme": ind.theme, "scope": ind.scope,
-            "sources": sources(ind), "why": ind.why, "unit": ind.unit, "decimals": ind.decimals,
+            "source": source(ind), "why": ind.why, "unit": ind.unit, "decimals": ind.decimals,
             "change": ind.change, "good": ind.good, "note": ind.note, "level": ind.is_level,
             "fetched": (info["fetched_at"] if series else None) or old.get("fetched"),
             "error": info["error"], "series": series or old.get("series", {}),

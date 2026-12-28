@@ -78,4 +78,13 @@ details { margin-top: 14px; } summary { cursor: pointer; padding: 6px 0; color: 
 .notice { background: var(--warn); border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; }
 footer.wrap { padding-top: 20px; padding-bottom: 36px; color: var(--muted); font-size: .875rem; border-top: 1px solid var(--line); }
 footer a { color: var(--accent); }
+@media (max-width: 600px) {
+  .stack thead { display: none; }
+  .stack tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .stack tr:last-child { border-bottom: 0; }
+  .stack td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 3px 6px; text-align: right; white-space: normal; }
+  .stack td::before { content: attr(data-label); color: var(--muted); text-align: left; }
+  .stack td:first-child { display: block; text-align: left; font-weight: 600; }
+  .stack td:first-child::before { content: none; }
+}
 @media print { nav, .filters, details, button { display: none; } }
