@@ -43,6 +43,8 @@ h3 { font-size: 1.05rem; margin: 28px 0 10px; }
 .rules th:nth-child(1) { width: 32%; } .rules th:nth-child(2) { width: 30%; }
 button:disabled { opacity: .5; cursor: default; }
 .source a, .notice a { color: var(--accent); }
+.euro { display: block; color: var(--muted); font-size: .85rem; font-weight: 400; }
+.card .euro { font-size: .95rem; }
 .examples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 20px; }
 .examples .chip { min-height: 34px; padding: 0 10px; font-size: .875rem; text-decoration: none; }
 .examples .chip[aria-current] { border-color: var(--s1); font-weight: 600; }

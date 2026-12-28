@@ -30,6 +30,7 @@ class Indicator:
     source: str = ""
     dataset: str = ""
     ratio: tuple = ()  # (numeratore, denominatore): calcolato, non scaricato
+    euro: str = ""  # indicatore con lo stesso fenomeno in euro
     group: str = ""  # importi: funzione, dettaglio, spesa, investimento, entrata · eta: cittadini, tutti
     national: bool = False  # indicatore dei territori mostrato anche per l'Italia
     values: dict = field(default_factory=dict)  # dati inseriti a mano, solo per l'Italia
@@ -82,7 +83,7 @@ def load_catalog(path: Path = CATALOG) -> list[Indicator]:
         seen.add(ind.id)
         catalog.append(ind)
     for ind in catalog:
-        missing = {*ind.ratio, *filter(None, [ind.parent])} - seen
+        missing = {*ind.ratio, *filter(None, [ind.parent, ind.euro])} - seen
         if missing or len(ind.ratio) not in (0, 2):
-            raise ValueError(f"Indicatore {ind.id}: ratio o parent non validi {sorted(missing)}")
+            raise ValueError(f"Indicatore {ind.id}: ratio, parent o euro non validi {sorted(missing)}")
     return catalog

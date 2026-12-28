@@ -73,6 +73,12 @@ def test_ratios_join_two_amounts_and_are_not_downloaded(tmp_path):
     assert client.calls == []
 
 
+def test_shares_of_gdp_always_have_an_amount_in_euro():
+    for ind in FULL.values():
+        if ind.unit == "% del PIL":
+            assert "€" in FULL[ind.euro or ind.ratio[0]].unit, ind.id
+
+
 def test_manual_values_and_declared_breaks(tmp_path):
     store = Store(tmp_path / "t.db")
     assert update([FULL["sbarchi"]], store, FakeClient(None))[0].status == "ok"

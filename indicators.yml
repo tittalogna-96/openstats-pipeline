@@ -9,6 +9,8 @@
 #   national   true: un indicatore dei territori compare anche tra quelli dell'Italia
 #   values     dati inseriti a mano {anno: valore}, con link alla pagina della fonte (source: interno)
 #   breaks     anni di cambio di metodo che la fonte dichiara solo nelle note: {IT: ["2021"]}
+#   euro       id dell'indicatore con lo stesso fenomeno in euro, mostrato accanto alla percentuale
+#              (per i ratio è il numeratore, senza indicarlo)
 #   ratio      [numeratore, denominatore]: id di due indicatori, al posto di source e dataset
 #   source     eurostat | istat | bancaditalia | interno
 #   dataset    codice ufficiale del dataset
@@ -36,16 +38,16 @@ indicators:
   - {id: speranza_vita, name: Speranza di vita alla nascita, theme: Demografia, scope: europa, source: eurostat, dataset: demo_mlexpec, filters: {sex: T, age: Y_LT1, unit: YR}, unit: anni, decimals: 1, change: points, good: up}
 
   # ----------------------------------------------------------------- Economia
-  - {id: crescita_pil, name: Crescita del PIL reale, theme: Economia, scope: europa, source: eurostat, dataset: nama_10_gdp, filters: {na_item: B1GQ, unit: CLV_PCH_PRE}, unit: "%", decimals: 1, change: points, good: up}
+  - {id: crescita_pil, euro: pil_reale, name: Crescita del PIL reale, theme: Economia, scope: europa, source: eurostat, dataset: nama_10_gdp, filters: {na_item: B1GQ, unit: CLV_PCH_PRE}, unit: "%", decimals: 1, change: points, good: up}
   - {id: pil_reale, name: PIL reale (prezzi 2020), theme: Economia, scope: europa, source: eurostat, dataset: nama_10_gdp, filters: {na_item: B1GQ, unit: CLV20_MEUR}, unit: mld €, scale: 0.001, decimals: 0, change: percent, good: up, note: "Al netto dell'inflazione: adatto al confronto tra anni."}
   - {id: pil_nominale, name: PIL nominale, theme: Economia, scope: europa, source: eurostat, dataset: nama_10_gdp, filters: {na_item: B1GQ, unit: CP_MEUR}, unit: mld €, scale: 0.001, decimals: 0, change: percent, good: neutral, note: "A prezzi correnti: la variazione include l'inflazione."}
   - {id: pil_pro_capite, name: PIL reale pro capite (prezzi 2020), theme: Economia, scope: europa, source: eurostat, dataset: nama_10_pc, filters: {na_item: B1GQ, unit: CLV20_EUR_HAB}, unit: €, decimals: 0, change: percent, good: up, comparable: true}
   - {id: inflazione, name: Inflazione (IPCA), theme: Economia, scope: europa, source: eurostat, dataset: prc_hicp_ainr, filters: {coicop18: TOTAL, unit: RCH_A_AVG}, unit: "%", decimals: 1, change: points, good: 2, why: "Migliora se si avvicina al 2%, l'obiettivo della BCE.", note: Indice armonizzato europeo; può differire dal NIC nazionale.}
-  - {id: ricerca, name: Spesa in ricerca e sviluppo, theme: Economia, scope: europa, source: eurostat, dataset: rd_e_gerdtot, filters: {sectperf: TOTAL, unit: PC_GDP}, unit: "% del PIL", decimals: 2, change: points, good: up}
+  - {id: ricerca, euro: imp_ricerca, name: Spesa in ricerca e sviluppo, theme: Economia, scope: europa, source: eurostat, dataset: rd_e_gerdtot, filters: {sectperf: TOTAL, unit: PC_GDP}, unit: "% del PIL", decimals: 2, change: points, good: up}
 
   # ---------------------------------------------------------- Finanza pubblica
-  - {id: debito_pil, name: Debito pubblico, theme: Finanza pubblica, scope: europa, source: eurostat, dataset: gov_10dd_edpt1, filters: {na_item: GD, sector: S13, unit: PC_GDP}, unit: "% del PIL", decimals: 1, change: points, good: down}
-  - {id: saldo_pil, name: Saldo di bilancio, theme: Finanza pubblica, scope: europa, source: eurostat, dataset: gov_10dd_edpt1, filters: {na_item: B9, sector: S13, unit: PC_GDP}, unit: "% del PIL", decimals: 1, change: points, good: up, note: Un valore negativo indica un deficit.}
+  - {id: debito_pil, euro: imp_debito, name: Debito pubblico, theme: Finanza pubblica, scope: europa, source: eurostat, dataset: gov_10dd_edpt1, filters: {na_item: GD, sector: S13, unit: PC_GDP}, unit: "% del PIL", decimals: 1, change: points, good: down}
+  - {id: saldo_pil, euro: imp_saldo, name: Saldo di bilancio, theme: Finanza pubblica, scope: europa, source: eurostat, dataset: gov_10dd_edpt1, filters: {na_item: B9, sector: S13, unit: PC_GDP}, unit: "% del PIL", decimals: 1, change: points, good: up, note: Un valore negativo indica un deficit.}
 
   # ------------------------------------------------------------------- Lavoro
   - {id: occupazione, name: Tasso di occupazione 20-64 anni, theme: Lavoro, scope: europa, source: eurostat, dataset: lfsi_emp_a, filters: {indic_em: EMP_LFS, sex: T, age: Y20-64, unit: PC_POP}, unit: "%", decimals: 1, change: points, good: up}
@@ -62,7 +64,7 @@ indicators:
   - {id: rischio_poverta, name: Rischio di povertà, theme: Società e salute, scope: europa, source: eurostat, dataset: ilc_li02, filters: {sex: T, age: TOTAL, unit: PC, statinfo: MED_EI, rskpovth: B_60}, unit: "%", decimals: 1, change: points, good: down, note: Quota di persone sotto il 60% del reddito mediano.}
   - {id: esclusione, name: Rischio di povertà o esclusione sociale, theme: Società e salute, scope: europa, source: eurostat, dataset: ilc_peps01n, filters: {sex: T, age: TOTAL, unit: PC}, unit: "%", decimals: 1, change: points, good: down}
   - {id: gini, name: Disuguaglianza (indice di Gini), theme: Società e salute, scope: europa, source: eurostat, dataset: ilc_di12, filters: {age: TOTAL, statinfo: GINI_HND}, unit: punti, decimals: 1, change: points, good: down, note: "0 = redditi tutti uguali, 100 = massima disuguaglianza."}
-  - {id: spesa_sanitaria, name: Spesa sanitaria totale, theme: Società e salute, scope: europa, source: eurostat, dataset: hlth_sha11_hf, filters: {icha11_hf: TOT_HF, unit: PC_GDP}, unit: "% del PIL", decimals: 1, change: points, good: neutral, note: Spesa pubblica e privata.}
+  - {id: spesa_sanitaria, euro: imp_sanita_totale, name: Spesa sanitaria totale, theme: Società e salute, scope: europa, source: eurostat, dataset: hlth_sha11_hf, filters: {icha11_hf: TOT_HF, unit: PC_GDP}, unit: "% del PIL", decimals: 1, change: points, good: neutral, note: Spesa pubblica e privata.}
 
   # ---------------------------------------------------------------- Retribuzioni
   - {id: paga_media, name: Retribuzione media annua, theme: Lavoro, scope: europa, source: eurostat, dataset: nama_10_fte, filters: {unit: EUR}, unit: €, decimals: 0, change: percent, good: neutral, comparable: true, note: "Lorda, riportata a tempo pieno. A prezzi correnti: la crescita include l'inflazione."}
@@ -166,6 +168,12 @@ indicators:
   - {id: imp_entrate, name: Entrate pubbliche totali, theme: Importi, scope: importi, source: eurostat, dataset: gov_10a_main, filters: {na_item: TR, sector: S13, unit: MIO_EUR}, unit: mld €, scale: 0.001, decimals: 1, change: percent, good: neutral, group: entrata}
   - {id: imp_tasse, name: Imposte e contributi sociali, theme: Importi, scope: importi, source: eurostat, dataset: gov_10a_taxag, filters: {na_item: D2_D5_D91_D61_M_D995, sector: S13_S212, unit: MIO_EUR}, unit: mld €, scale: 0.001, decimals: 1, change: percent, good: neutral, group: entrata}
 
+  # Controvalore in euro di indicatori che la fonte pubblica già in % del PIL (campo euro).
+  - {id: imp_ricerca, name: "Ricerca e sviluppo, pubblica e privata", theme: Importi, scope: importi, source: eurostat, dataset: rd_e_gerdtot, filters: {sectperf: TOTAL, unit: MIO_EUR}, unit: mld €, scale: 0.001, decimals: 1, change: percent, good: neutral, group: investimento}
+  - {id: imp_debito, name: Debito pubblico, theme: Importi, scope: importi, source: eurostat, dataset: gov_10dd_edpt1, filters: {na_item: GD, sector: S13, unit: MIO_EUR}, unit: mld €, scale: 0.001, decimals: 1, change: percent, good: neutral}
+  - {id: imp_saldo, name: Saldo di bilancio, theme: Importi, scope: importi, source: eurostat, dataset: gov_10dd_edpt1, filters: {na_item: B9, sector: S13, unit: MIO_EUR}, unit: mld €, scale: 0.001, decimals: 1, change: points, good: neutral}
+  - {id: imp_sanita_totale, name: "Spesa sanitaria totale, pubblica e privata", theme: Importi, scope: importi, source: eurostat, dataset: hlth_sha11_hf, filters: {icha11_hf: TOT_HF, unit: MIO_EUR}, unit: mld €, scale: 0.001, decimals: 1, change: percent, good: neutral}
+
   # ------------------------------------------------------ Regioni e province
   # Gli indicatori con lo stesso dataset e la stessa key usano una sola richiesta.
   - {id: t_popolazione, name: Popolazione al 1° gennaio, theme: Demografia, scope: territori, source: eurostat, dataset: demo_r_gind3, provincial: true, filters: {indic_de: JAN}, unit: abitanti, decimals: 0, change: percent, good: neutral}
@@ -183,7 +191,7 @@ indicators:
   - {id: t_disoccupazione, name: Tasso di disoccupazione, theme: Lavoro, scope: territori, source: istat, dataset: 151_914_DF_DCCV_TAXDISOCCU1_8, category: Z0500LAB/LAB_OFFER/LAB_OFF_UNEMPLOY/DCCV_TAXDISOCCU1, key: A...9.Y15-74..., unit: "%", decimals: 1, change: points, good: down, note: "Dati territoriali dal 2018. Nelle province piccole le stime oscillano di più."}
   - {id: t_paga_mediana, name: Paga oraria mediana, theme: Lavoro, scope: territori, national: true, source: istat, dataset: 533_957_DF_DCSC_RACLI_8, category: &paga Z0500LAB/LAB_EMPLWAGE/DCSC_RACLI/DCSC_RACLI_DISTRPROV, key: &kpaga A..HOUWAG_ENTEMP_MED_MI.2+9..........., filters: {SEX: "9"}, unit: "€ l'ora", decimals: 2, change: percent, good: neutral, comparable: true, note: &npaga "Lorda, dipendenti del settore privato esclusa l'agricoltura: metà guadagna di più, metà di meno. A prezzi correnti."}
   - {id: t_paga_mediana_donne, name: Paga oraria mediana delle donne, theme: Lavoro, scope: territori, national: true, source: istat, dataset: 533_957_DF_DCSC_RACLI_8, category: *paga, key: *kpaga, filters: {SEX: "2"}, unit: "€ l'ora", decimals: 2, change: percent, good: neutral, comparable: true, note: *npaga}
-  - {id: t_pil_ue, name: PIL per abitante rispetto alla media UE, theme: Economia, scope: territori, source: eurostat, dataset: nama_10r_3gdp, provincial: true, filters: {unit: PPS_HAB_EU27_2020}, unit: "% della media UE", decimals: 0, change: points, good: up, note: "A parità di potere d'acquisto: 100 = media UE."}
+  - {id: t_pil_ue, euro: t_pil_abitante, name: PIL per abitante rispetto alla media UE, theme: Economia, scope: territori, source: eurostat, dataset: nama_10r_3gdp, provincial: true, filters: {unit: PPS_HAB_EU27_2020}, unit: "% della media UE", decimals: 0, change: points, good: up, note: "A parità di potere d'acquisto: 100 = media UE."}
   - {id: t_pil_abitante, name: PIL per abitante, theme: Economia, scope: territori, source: eurostat, dataset: nama_10r_3gdp, provincial: true, filters: {unit: EUR_HAB}, unit: €, decimals: 0, change: percent, good: neutral, comparable: true, note: "A prezzi correnti: la variazione include l'inflazione, quindi non viene valutata."}
   - {id: t_laureati, name: Laureati 25-34 anni, theme: Istruzione, scope: territori, source: eurostat, dataset: edat_lfse_04, filters: {sex: T, age: Y25-34, isced11: ED5-8, unit: PC}, unit: "%", decimals: 1, change: points, good: up, note: Titoli di studio terziari (ISCED 5-8).}
   - {id: t_abbandono, name: Abbandono scolastico precoce, theme: Istruzione, scope: territori, source: eurostat, dataset: edat_lfse_16, filters: {sex: T, unit: PC}, unit: "%", decimals: 1, change: points, good: down}

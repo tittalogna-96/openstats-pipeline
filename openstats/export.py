@@ -41,7 +41,7 @@ def export(catalog, store, path: Path) -> int:
                            for p, v, f in zip(group["period"], group["value"], group["flag"])]
         indicators.append({
             "id": ind.id, "name": ind.name, "theme": ind.theme, "scope": ind.scope,
-            "source": None if ind.ratio else source(ind), "ratio": list(ind.ratio), "group": ind.group, "parent": ind.parent, "national": ind.national, "manual": bool(ind.values), "why": ind.why, "unit": ind.unit, "decimals": ind.decimals,
+            "source": None if ind.ratio else source(ind), "ratio": list(ind.ratio), "group": ind.group, "parent": ind.parent, "euro": ind.euro, "national": ind.national, "manual": bool(ind.values), "why": ind.why, "unit": ind.unit, "decimals": ind.decimals,
             "change": ind.change, "good": ind.good, "note": ind.note, "level": ind.is_level,
             "fetched": (info["fetched_at"] if series else None) or old.get("fetched"),
             "error": info["error"], "series": series or old.get("series", {}),

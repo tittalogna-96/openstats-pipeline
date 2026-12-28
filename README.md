@@ -62,6 +62,8 @@ Basta una voce in [`indicators.yml`](indicators.yml), senza toccare il codice:
 
 I campi sono spiegati all'inizio del file. Per Eurostat i filtri devono fissare tutte le dimensioni tranne territorio e anno: se ne manca una, il programma lo segnala. Con `scope: territori` l'indicatore compare per le regioni, e anche per le province se il dataset le contiene.
 
+Con `euro: id` accanto alla percentuale compare lo stesso valore in euro, preso da un altro indicatore del catalogo.
+
 Per un rapporto tra due indicatori basta `ratio: [numeratore, denominatore]` al posto di `source` e `dataset`: lo calcola la pagina e cita entrambe le fonti.
 
 Quando il catalogo cambia in un ramo, GitHub prova da solo il download dalle fonti vere e salva i dati nel ramo.
