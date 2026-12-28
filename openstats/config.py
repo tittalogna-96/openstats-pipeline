@@ -86,8 +86,8 @@ def load_catalog(path: Path = CATALOG) -> list[Indicator]:
                 raise ValueError(f"Indicatore {ind.id}: {name} deve essere uno tra {sorted(allowed)}")
         if ind.good not in ("up", "down", "neutral") and not isinstance(ind.good, (int, float)):
             raise ValueError(f"Indicatore {ind.id}: good deve essere up, down, neutral o un valore obiettivo")
-        if bool(ind.values) != (ind.source == "interno") or (ind.values and not ind.link):
-            raise ValueError(f"Indicatore {ind.id}: i dati inseriti a mano richiedono source interno, values e link")
+        if (ind.source == "interno" and not ind.values) or bool(ind.values) != bool(ind.link):
+            raise ValueError(f"Indicatore {ind.id}: i dati inseriti a mano richiedono values e link")
         seen.add(ind.id)
         catalog.append(ind)
     for ind in catalog:

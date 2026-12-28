@@ -91,6 +91,8 @@ def test_manual_values_and_declared_breaks(tmp_path):
     assert update([FULL["sbarchi"]], store, FakeClient(None))[0].status == "ok"
     assert value(store, "sbarchi", "2016") == 181436
     assert source(FULL["sbarchi"])["page"].startswith("https://www.interno.gov.it/")
+    assert source(FULL["femminicidi"])["name"] == "ISTAT"
+    assert source(FULL["femminicidi"])["data"].endswith(".pdf")
     ind = replace(CATALOG["debito_pil"], breaks={"IT": ["2025"]})
     update([ind], store, FakeClient(lambda s: eurostat_body()))
     flags = store.observations().query("indicator == 'debito_pil' and geo == 'IT'").set_index("period")["flag"]

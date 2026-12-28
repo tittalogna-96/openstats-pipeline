@@ -46,6 +46,7 @@ Ogni grafico si salva in PNG con l'icona della fotocamera. L'indirizzo cambia co
 | [Eurostat](https://ec.europa.eu/eurostat) | Serie nazionali ed europee; popolazione, PIL, istruzione e povertà dei territori | API Statistics (JSON-stat) |
 | [ISTAT](https://esploradati.istat.it) | Demografia, lavoro, paghe e Bes dei territori (salute, scuola, sicurezza, ambiente), disoccupazione mensile | Web service SDMX |
 | [Ministero dell'Interno](https://www.interno.gov.it) | Migranti sbarcati per anno | Inserito a mano in `indicators.yml` (la fonte è un PDF): **da aggiornare ogni gennaio** |
+| [ISTAT, report sulle vittime di omicidio](https://www.istat.it/statistiche-per-temi/focus/violenza-sulle-donne/il-fenomeno/omicidi-di-donne/) | Femminicidi stimati per anno | Inserito a mano in `indicators.yml` (la fonte è un PDF): **da aggiornare quando esce il nuovo report, tra novembre e dicembre** |
 | [Banca d'Italia](https://www.bancaditalia.it/statistiche/basi-dati/bds/) | Debito pubblico mensile | Export della Base Dati Statistica |
 
 Le serie nazionali arrivano da Eurostat, a cui l'ISTAT trasmette i dati italiani, perché così sono calcolate allo stesso modo per tutti i Paesi.

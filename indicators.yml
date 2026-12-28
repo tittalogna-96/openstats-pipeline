@@ -7,7 +7,7 @@
 #              importi = importi in euro per le sezioni Spesa pubblica e Rapporti
 #              eta     = partenze per classe di età, per la sezione Migrazioni
 #   national   true: un indicatore dei territori compare anche tra quelli dell'Italia
-#   values     dati inseriti a mano {anno: valore}, con link alla pagina della fonte (source: interno)
+#   values     dati inseriti a mano {anno: valore}, con link alla pagina della fonte
 #   breaks     anni di cambio di metodo che la fonte dichiara solo nelle note: {IT: ["2021"]}
 #              calcolo = serie di servizio · previsioni = scenari futuri, per la sezione Analisi
 #   real       true: importo già al netto dell'inflazione alla fonte
@@ -94,6 +94,11 @@ indicators:
   - {id: pisa_matematica, name: "Quindicenni con competenze insufficienti in matematica", theme: Istruzione, scope: europa, source: eurostat, dataset: educ_outc_pisa, filters: {sex: T, levels: LOW, field: EF461, unit: PC}, unit: "%", decimals: 1, change: points, good: down, note: "Indagine internazionale OCSE PISA, ogni tre anni circa."}
   - {id: pisa_lettura, name: "Quindicenni con competenze insufficienti in lettura", theme: Istruzione, scope: europa, source: eurostat, dataset: educ_outc_pisa, filters: {sex: T, levels: LOW, field: READ, unit: PC}, unit: "%", decimals: 1, change: points, good: down, note: "Indagine internazionale OCSE PISA, ogni tre anni circa."}
   - {id: omicidi, name: "Omicidi volontari", theme: Sicurezza, scope: europa, source: eurostat, dataset: crim_off_cat, filters: {iccs: ICCS0101, unit: P_HTHAB}, unit: "per 100.000 ab.", decimals: 2, change: points, good: down}
+  # I femminicidi sono una stima ISTAT, pubblicata solo in PDF; per il confronto tra Paesi si usano le donne uccise dal partner.
+  # Non usare il tasso Eurostat IPTN_FAM: nel 2017-2019 non è coerente con il numero di vittime.
+  - {id: femminicidi, name: "Femminicidi (stima ISTAT)", theme: Sicurezza, scope: europa, source: istat, dataset: "Vittime di omicidio, anno 2025", link: "https://www.istat.it/wp-content/uploads/2026/12/Stat-report_Vittime-di-omicidio_Anno-2025.pdf", values: {2019: 101, 2020: 106, 2021: 104, 2022: 105, 2023: 96, 2024: 106, 2025: 91}, unit: donne, decimals: 0, change: percent, good: down, note: "Donne uccise per motivi di genere, da partner, familiari o altri, secondo la definizione statistica ONU. È una stima, non il numero di condanne. Dati dal 2019, solo per l'Italia intera."}
+  - {id: donne_partner, name: "Donne uccise dal partner o ex partner", theme: Sicurezza, scope: europa, source: eurostat, dataset: crim_hom_vrel, filters: {pers_cat: IPTN, sex: F, unit: P_HTHAB}, unit: "per 100.000 donne", decimals: 2, change: points, good: down, note: "Permette il confronto tra Paesi, ma non comprende tutti i femminicidi. Media UE non disponibile."}
+  - {id: donne_famiglia, name: "Donne uccise da partner o familiari", theme: Sicurezza, scope: europa, source: eurostat, dataset: crim_hom_vrel, filters: {pers_cat: IPTN_FAM, sex: F, unit: NR}, unit: donne, decimals: 0, change: percent, good: down, note: "Numero di vittime. Comprende gli ex partner."}
   - {id: emissioni, name: "Emissioni di gas serra per abitante", theme: Ambiente, scope: europa, source: eurostat, dataset: sdg_13_10, filters: {src_crf: TOTX4_MEMO, unit: T_HAB}, unit: "t di CO₂ eq.", decimals: 1, change: points, good: down, note: "Emissioni prodotte nel territorio, esclusi suolo e foreste."}
   - {id: morti_smog, name: "Morti premature per polveri sottili", theme: Ambiente, scope: europa, source: eurostat, dataset: sdg_11_52, filters: {effect: PMD, airpol: PM2_5, unit: RT}, unit: "per 100.000 ab.", decimals: 0, change: points, good: down, note: "Stima attribuita al PM2.5."}
 
