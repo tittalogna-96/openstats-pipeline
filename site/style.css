@@ -149,6 +149,7 @@ tbody:first-of-type tr.group th { padding-top: 10px; }
 .section { background: none; border: 0; padding: 4px 0; min-height: 0; font: inherit; color: inherit; cursor: pointer; }
 .section::before { content: "▾"; display: inline-block; width: 1.2em; color: var(--accent); }
 .closed .section::before { content: "▸"; }
-.closed tr:not(.group) { display: none; }
+.closed tr:not(.group) { display: none; } .closed > .cards { display: none; }
+h2.group { margin: 26px 0 12px; } .closed > h2.group { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); } .fold-all + section > h2 { margin-top: 14px; }
 .group small { margin-left: 10px; font-weight: 400; font-size: .85rem; }
 .fold-all { margin: 10px 0 0; }
