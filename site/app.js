@@ -283,6 +283,11 @@
     bindChooser(g);
   }
 
+  function showDetail() {
+    const e = document.getElementById("dettaglio");
+    e.scrollIntoView(); e.focus({ preventScroll: true });
+  }
+
   function compare(q) {
     const g = place(q), all = itemsFor(g);
     if (!all.length) { main.innerHTML = `<h1>${esc(title(g))}</h1><div class="filters">${territorySelect("t", "Territorio", g)}</div><p>Non ci sono ancora dati per questo territorio.</p>`; return; }
@@ -296,9 +301,9 @@
     main.innerHTML = `<h1>${esc(g === "IT" ? "Italia" : title(g))}: ${a} e ${b} a confronto</h1>
       <p class="lead">Tra i due anni ${plural(n.better, "indicatore migliora", "indicatori migliorano")} e ${plural(n.worse, "peggiora", "peggiorano")}. ${plural(n.up, "valore è in crescita", "valori sono in crescita")}, ${plural(n.down, "è in diminuzione", "sono in diminuzione")}.${n.none ? ` Per ${n.none} non ci sono dati sufficienti.` : ""}</p>
       <div class="filters">${territorySelect("t", "Territorio", g)}${select("a", "Dal", yearList(before), a)}${select("b", "Al", yearList(years.slice(1)), b)}${themeSelect(all, theme)}</div>${chooser(g)}${customNotice(followed(g))}
-      <h2>Tutti gli indicatori</h2><div class="panel scroll"><table class="stack"><thead><tr><th>Indicatore</th><th class="num">${a}</th><th class="num">${b}</th><th class="num">Differenza</th><th>Andamento e situazione</th><th class="num">Distanza ${g === "IT" ? "dalla media UE" : "dall'Italia"}</th><th>Fonte</th></tr></thead><tbody>${rows.map(([x, y, i, s]) =>
+      <details id="elenco" class="fold"${read("openstats.elenco", true) ? " open" : ""}><summary><h2>Tutti gli indicatori (${rows.length})</h2></summary><div class="panel scroll"><table class="stack"><thead><tr><th>Indicatore</th><th class="num">${a}</th><th class="num">${b}</th><th class="num">Differenza</th><th>Andamento e situazione</th><th class="num">Distanza ${g === "IT" ? "dalla media UE" : "dall'Italia"}</th><th>Fonte</th></tr></thead><tbody>${rows.map(([x, y, i, s]) =>
         `<tr><td><a href="${link("confronto", { t: g, i: i.id, a, b })}" data-detail>${esc(i.name)}</a>${A.breaks(i, g, a, b).length ? " *" : ""}</td><td class="num"><span>${plain(A.withUnit(x, i), i)}${year(s.from, a)}${long(i) && x !== null ? `<small class="euro">${esc(i.unit)}</small>` : ""}${euro(i, g, s.from)}</span></td><td class="num"><span>${plain(A.withUnit(y, i), i)}${year(s.to, b)}${long(i) && y !== null ? `<small class="euro">${esc(i.unit)}</small>` : ""}${euro(i, g, s.to)}</span></td><td class="num"><span>${plain(A.difference(x, y, i), i)}${euroDiff(i, g, s.from, s.to)}${realChange(i, g, s.from, s.to)}</span></td><td class="nowrap"><span>${trend(x, y, i)}<br>${badge(x, y, i, g)}</span></td><td class="num"><span>${gapText(i, g, s.from, s.to)}</span></td><td>${sourceLink(i)}</td></tr>`).join("")}</tbody></table></div>
-      <p class="source">* Metodo di rilevazione cambiato nel periodo: confronto meno preciso.${other ? " Tra parentesi: anno usato al posto di quello scelto, perché il dato manca." : ""}</p>
+      <p class="source">* Metodo di rilevazione cambiato nel periodo: confronto meno preciso.${other ? " Tra parentesi: anno usato al posto di quello scelto, perché il dato manca." : ""}</p></details>
       <h2 id="dettaglio" tabindex="-1">Dettaglio: ${esc(ind.name)}</h2><div class="filters">${indicatorSelect(all, ind.id)}${cash ? select("v", "Grafici in", [["", ind.unit], ["euro", cash.unit]], shown === cash ? "euro" : "") : ""}</div>${breakNotice(ind, [g], a, b)}
       <div class="cards stats">${card(from, esc(A.withUnit(va, ind)), euro(ind, g, from))}${card(to, esc(A.withUnit(vb, ind)), euro(ind, g, to))}${card("Differenza", esc(A.difference(va, vb, ind)), euroDiff(ind, g, from, to) + realChange(ind, g, from, to))}${card("Andamento", trend(va, vb, ind))}${card("Situazione", badge(va, vb, ind, g))}${gapOf(ind, g, from, to) ? card(`Distanza ${g === "IT" ? "dalla media UE" : "dall'Italia"}`, gapText(ind, g, from, to)) : ""}${rankCard(ind, g, to)}${ind.change === "percent" && growth !== null ? card("Media annua", A.number(growth, 1, true) + "%") : ""}</div>
       ${pts.length > 1 ? `<div class="panel"><div id="c1"></div></div>` : `<p>Non ci sono abbastanza dati per questo periodo.</p>`}
@@ -307,12 +312,13 @@
     if (steps.length) plot("c2", [{ type: "bar", x: steps.map(s => +s[0]), y: steps.map(s => s[1]), marker: { color: css("--s1"), cornerradius: 4 }, hovertemplate: `%{y:+,.${A.changeDecimals(shown)}f}<extra></extra>` }],
       { title: heading(shown, "Variazione rispetto all'anno prima"), height: 300, bargap: 0.3, margin: { l: 8, r: 24, t: 60, b: 8 }, xaxis: yearAxis(steps.map(s => s[0])), yaxis: { title: { text: A.changeUnit(shown).trim() } } });
     bindChooser(g);
+    // L'elenco resta aperto o chiuso come l'ha lasciato chi usa la pagina.
+    document.getElementById("elenco").ontoggle = e => write("openstats.elenco", e.target.open);
     main.querySelectorAll("[data-detail]").forEach(e => e.onclick = event => {
       event.preventDefault();
       history.replaceState(null, "", e.getAttribute("href"));
       render(false);
-      document.getElementById("dettaglio").scrollIntoView();
-      document.getElementById("dettaglio").focus({ preventScroll: true });
+      showDetail();
     });
   }
 
@@ -663,12 +669,14 @@
       const names = [...t.querySelectorAll("th")].map(th => th.textContent);
       t.querySelectorAll("tbody tr").forEach(tr => [...tr.cells].forEach((td, i) => { td.dataset.label = names[i]; }));
     });
-    if (moved) { scrollTo(0, 0); main.focus({ preventScroll: true }); } else if (again) main.querySelector(again)?.focus({ preventScroll: true });
+    // Un link a un indicatore preciso porta subito al suo dettaglio.
+    if (moved && page === "confronto" && q.has("i") && document.getElementById("dettaglio")) showDetail();
+    else if (moved) { scrollTo(0, 0); main.focus({ preventScroll: true }); } else if (again) main.querySelector(again)?.focus({ preventScroll: true });
   }
   Plotly.register({ moduleType: "locale", name: "it", dictionary: { "Download plot as a PNG": "Scarica come immagine", "Download plot as a png": "Scarica come immagine" },
     format: { shortMonths: ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"], date: "%d/%m/%Y", decimal: ",", thousands: "." } });
   document.getElementById("footer").innerHTML = `Dati ufficiali di ISTAT, Banca d'Italia ed Eurostat${D.generated ? `, aggiornati il ${day(D.generated)}` : ""}. <a href="https://github.com/tittalogna-96/openstats-pipeline">Codice e metodo su GitHub</a>`;
   addEventListener("hashchange", () => render(true));
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => render(false));
-  render(false);
+  render(/^#confronto\?(.*&)?i=/.test(location.hash));
 })();

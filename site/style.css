@@ -109,6 +109,15 @@ footer a { color: var(--accent); }
   .stack td:first-child::before { content: none; }
   .stack.rules td:first-child { width: auto; }
 }
-@media print { nav, .filters, details, button { display: none; } }
+@media print { nav, .filters, details:not(.fold), button { display: none; } }
 
 @media (max-width: 640px) { td:first-child { min-width: 0; } }
+
+/* Elenco richiudibile: la freccia è la stessa per tutto il titolo. */
+.fold { margin-top: 30px; }
+.fold > summary { width: fit-content; color: var(--ink); }
+.fold > summary h2 { display: inline; margin: 0 0 0 4px; }
+.fold > summary::marker { color: var(--accent); }
+.fold > .panel { margin-top: 8px; }
+.fold + h2 { margin-top: 28px; }
+#dettaglio { scroll-margin-top: 16px; }
