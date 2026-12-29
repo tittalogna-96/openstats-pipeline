@@ -119,3 +119,21 @@ test("esito di un obiettivo", () => {
 test("importo da una percentuale del PIL", () => {
   assert.deepEqual(A.amount({ series: { IT: [["2020", 20], ["2021", 25]], FR: [["2020", 1]] } }, { series: { IT: [["2020", 1500]] } }), { IT: [["2020", 300]] });
 });
+
+test("promemoria dei traguardi", () => {
+  const days = ["04-20", "10-15"];
+  assert.equal(A.nextReview("2026-12-29", days), "2027-04-20");
+  assert.equal(A.nextReview("2026-12-29", days.slice(-1)), "2027-10-15");
+  assert.equal(A.nextReview("2027-04-20", days), "2027-10-15");
+  global.window = {};
+  require("../site/targets.js");
+  const reminder = require("../scripts/reminder.js"), boxes = t => (t.body.match(/- \[ \]/g) || []).length;
+  const april = reminder(window.TARGETS, "2027-04-20", "a/b"), october = reminder(window.TARGETS, "2027-10-15", "a/b");
+  assert.equal(april.title, "Verifica i traguardi: aprile 2027");
+  assert.equal(boxes(april), 2);
+  assert.equal(boxes(october), window.TARGETS.list.length);
+  assert.ok(!/undefined|NaN/.test(april.body + october.body));
+  // I giorni nel workflow e nella pagina devono restare uguali.
+  const workflow = require("node:fs").readFileSync(`${__dirname}/../.github/workflows/reminder.yml`, "utf8");
+  for (const d of window.TARGETS.review) { const [m, g] = d.split("-").map(Number); assert.ok(workflow.includes(` ${g} ${m} *"`), d); }
+});

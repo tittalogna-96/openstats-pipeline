@@ -102,6 +102,12 @@
     return out;
   }
 
+  // Prima data di verifica dopo l'ultima fatta. days: ["mese-giorno"].
+  function nextReview(checked, days) {
+    const year = +checked.slice(0, 4);
+    return [year, year + 1].flatMap(y => days.map(d => `${y}-${d}`)).filter(d => d > checked).sort()[0];
+  }
+
   // Euro al netto dell'inflazione, ai prezzi dell'anno scelto (di norma l'ultimo disponibile). Per i territori vale l'indice nazionale.
   function real(series, prices, base = points(prices, "IT").at(-1)[0]) {
     const last = points(prices, "IT").at(-1)[0], out = {};
@@ -185,6 +191,6 @@
     return points(ind, geos[0]).map(p => p[0]).filter(y => y >= from && geos.every(g => valueAt(ind, g, y) !== null));
   }
 
-  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, trend, verdict, difference, criterion, points, valueAt, last, span, typical, pace, outlook, real, gap, correlation, breaks, yearlyChange, averageGrowth, ratio, amount, sum, commonYears };
+  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, trend, verdict, difference, criterion, points, valueAt, last, span, typical, pace, outlook, nextReview, real, gap, correlation, breaks, yearlyChange, averageGrowth, ratio, amount, sum, commonYears };
   if (typeof module !== "undefined") module.exports = api; else root.A = api;
 })(this);
