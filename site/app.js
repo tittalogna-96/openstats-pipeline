@@ -21,7 +21,12 @@
     const from = raw[i.deflate];
     Object.assign(i, { parts: [from, PRICES], adjusted: true, unit: i.unit, nominal: from.series, series: A.real(from.series, PRICES), fetched: from.fetched });
   }
-  const nominal = D.indicators.filter(i => i.unit.includes("€") && !i.real && !i.deflate && !i.ratio?.length);
+  // Percentuali del PIL senza un importo proprio: gli euro si ricavano dal PIL.
+  const fromGdp = D.indicators.filter(i => i.euro === "pil_nominale" && raw.pil_nominale).map(i => {
+    const m = { ...raw.pil_nominale, id: `${i.id}_euro`, name: i.name, theme: i.theme, note: "", decimals: 1, parts: [i, raw.pil_nominale], product: true, series: A.amount(i, raw.pil_nominale) };
+    i.euro = m.id; return raw[m.id] = m;
+  });
+  const nominal = [...D.indicators, ...fromGdp].filter(i => i.unit.includes("€") && !i.real && !i.deflate && !i.ratio?.length);
   for (const i of nominal) { i.current = i.series; i.usualNote = i.note; }
   const typicals = new Map();
   function applyPrices() {
@@ -88,10 +93,12 @@
   // ------------------------------------------------------------- componenti
   const options = (list, chosen) => list.map(([v, t]) => `<option value="${esc(v)}"${v === chosen ? " selected" : ""}>${esc(t)}</option>`).join("");
   const select = (key, label, list, chosen) => `<label>${label}<select data-key="${key}">${options(list, chosen)}</select></label>`;
+  // Gli indicatori si presentano sempre così: per sezione, e in ordine alfabetico dentro ogni sezione.
+  const THEMES = ["Demografia", "Economia", "Finanza pubblica", "Spesa pubblica", "Investimenti", "Lavoro", "Redditi e povertà", "Casa", "Istruzione", "Salute", "Sicurezza", "Ambiente", "Energia", "Migrazioni"];
+  const rankOf = t => THEMES.includes(t) ? THEMES.indexOf(t) : THEMES.length;
+  const sections = items => [...new Set(items.map(i => i.theme))].sort((a, b) => rankOf(a) - rankOf(b)).map(t => [t, items.filter(i => i.theme === t).sort((a, b) => a.name.localeCompare(b.name, "it", { numeric: true }))]);
   function indicatorSelect(items, chosen) {
-    const themes = [...new Set(items.map(i => i.theme))];
-    return `<label>Indicatore<select data-key="i">${themes.map(t =>
-      `<optgroup label="${esc(t)}">${options(items.filter(i => i.theme === t).map(i => [i.id, i.name]), chosen)}</optgroup>`).join("")}</select></label>`;
+    return `<label>Indicatore<select data-key="i">${sections(items).map(([t, l]) => `<optgroup label="${esc(t)}">${options(l.map(i => [i.id, i.name]), chosen)}</optgroup>`).join("")}</select></label>`;
   }
   function territorySelect(key, label, chosen, first) {
     const group = (name, list) => list.length ? `<optgroup label="${esc(name)}">${options(list.map(g => [g, nome(g)]), chosen)}</optgroup>` : "";
@@ -143,7 +150,7 @@
   const origins = ind => ind.parts || [ind];
   const datasets = ind => [...new Map(origins(ind).map(i => [i.source.dataset, i.source])).values()];
   const sourceLink = ind => { const s = origins(ind)[0].source; return ext(s.page, s.name, `Fonte di ${ind.name}: ${s.name}, dataset ${s.dataset}`); };
-  const fullSource = ind => origins(ind).map(({ source: s, name }) => `${ext(s.page, `${s.name}, dataset ${s.dataset}`)} (${ext(s.data, "dati originali", `Dati originali: ${name}, dataset ${s.dataset}`)})`).join(" e ") + (ind.adjusted ? `. Calcolato da questa pagina: importo diviso per l'indice dei prezzi, a prezzi ${BASE}` : ind.parts ? `. Rapporto calcolato da questa pagina: ${esc(ind.parts[0].name)} su ${esc(ind.parts[1].name)}` : "");
+  const fullSource = ind => origins(ind).map(({ source: s, name }) => `${ext(s.page, `${s.name}, dataset ${s.dataset}`)} (${ext(s.data, "dati originali", `Dati originali: ${name}, dataset ${s.dataset}`)})`).join(" e ") + (ind.adjusted ? `. Calcolato da questa pagina: importo diviso per l'indice dei prezzi, a prezzi ${BASE}` : ind.product ? ". Importo calcolato da questa pagina: percentuale moltiplicata per il PIL" : ind.parts ? `. Rapporto calcolato da questa pagina: ${esc(ind.parts[0].name)} su ${esc(ind.parts[1].name)}` : "");
   const source = ind => `<p class="source"><strong>Fonte:</strong> ${fullSource(ind)}. ${ind.manual ? "Inserito a mano" : `Scaricato il ${day(ind.fetched)}`}.${ind.note ? " " + esc(ind.note) : ""}</p>`;
   // Guida alla lettura, scritta in guide.js.
   const guide = ind => (window.GUIDE || {})[ind.id] || (window.GUIDE || {})[ind.id.replace(/^t_/, "")] || [];
@@ -167,8 +174,8 @@
   function chooser(g) {
     const items = itemsFor(g), on = items.filter(i => !hidden.has(i.id)).length;
     return `<details class="chooser"${chooser.open ? " open" : ""}><summary>Scegli gli indicatori da seguire (${on} su ${items.length})</summary><div class="panel">
-      <p><button type="button" data-all="1">Tutti</button> <button type="button" data-all="0">Nessuno</button></p>${[...new Set(items.map(i => i.theme))].map(t =>
-      `<fieldset><legend>${esc(t)}</legend>${items.filter(i => i.theme === t).map(i => `<label class="chip"><input type="checkbox" data-follow="${i.id}"${hidden.has(i.id) ? "" : " checked"}>${esc(i.name)}</label>`).join("")}</fieldset>`).join("")}</div></details>`;
+      <p><button type="button" data-all="1">Tutti</button> <button type="button" data-all="0">Nessuno</button></p>${sections(items).map(([t, l]) =>
+      `<fieldset><legend>${esc(t)}</legend>${l.map(i => `<label class="chip"><input type="checkbox" data-follow="${i.id}"${hidden.has(i.id) ? "" : " checked"}>${esc(i.name)}</label>`).join("")}</fieldset>`).join("")}</div></details>`;
   }
   function bindChooser(g) {
     const save = () => { try { localStorage.setItem(MEMORY, JSON.stringify([...hidden])); } catch { /* vale solo per questa visita */ } render(false); };
@@ -270,7 +277,7 @@
 
   // Filtro per tema, comune a panoramica e confronto.
   const themeOf = (q, items) => { const t = q.get("tema"); return items.some(i => i.theme === t) ? t : ""; };
-  const themeSelect = (items, t) => select("tema", "Tema", [["", "Tutti i temi"], ...[...new Set(items.map(i => i.theme))].map(x => [x, x])], t);
+  const themeSelect = (items, t) => select("tema", "Tema", [["", "Tutti i temi"], ...sections(items).map(([x]) => [x, x])], t);
 
   function overview(q) {
     const g = place(q), all = itemsFor(g), theme = themeOf(q, all), items = followed(g).filter(i => !theme || i.theme === theme);
@@ -281,7 +288,7 @@
       <p class="lead">Ultimo dato ufficiale di ogni indicatore a confronto con quello precedente: ${plural(n.better, "migliora", "migliorano")}, ${plural(n.worse, "peggiora", "peggiorano")}. Scegline uno per confrontarlo con il passato.</p>
       <div class="filters">${territorySelect("t", "Territorio", g)}${themeSelect(all, theme)}</div>${chooser(g)}${customNotice(items)}` +
       (items.length ? "" : `<p>${all.length ? "Nessun indicatore selezionato." : "Non ci sono ancora dati per questo territorio."}</p>`) +
-      [...new Set(items.map(i => i.theme))].map(t => `<h2>${esc(t)}</h2><div class="cards">${items.filter(i => i.theme === t).map(ind => {
+      sections(items).map(([t, l]) => `<h2>${esc(t)}</h2><div class="cards">${l.map(ind => {
         const [year, value] = A.last(ind, g), [before, old] = earlier(ind), italy = A.valueAt(ind, "IT", year);
         const to = link("confronto", { t: g, i: ind.id, a: String(Math.max(+A.points(ind, g)[0][0], year - 10)), b: year });
         const other = A.valueAt(ind, reference(g), year), average = other !== null && !ind.level && !isIndex(ind) ? `<span class="delta flat">${g === "IT" ? "Media UE" : "Italia"}: ${esc(A.withUnit(other, ind))}</span>` : "";
@@ -310,8 +317,8 @@
     main.innerHTML = `<h1>${esc(g === "IT" ? "Italia" : title(g))}: ${a} e ${b} a confronto</h1>
       <p class="lead">Tra i due anni ${plural(n.better, "indicatore migliora", "indicatori migliorano")} e ${plural(n.worse, "peggiora", "peggiorano")}. ${plural(n.up, "valore è in crescita", "valori sono in crescita")}, ${plural(n.down, "è in diminuzione", "sono in diminuzione")}.${n.none ? ` Per ${n.none} non ci sono dati sufficienti.` : ""}</p>
       <div class="filters">${territorySelect("t", "Territorio", g)}${select("a", "Dal", yearList(before), a)}${select("b", "Al", yearList(years.slice(1)), b)}${themeSelect(all, theme)}</div>${chooser(g)}${customNotice(followed(g))}
-      <details id="elenco" class="fold"${read("openstats.elenco", true) ? " open" : ""}><summary><h2>Tutti gli indicatori (${rows.length})</h2></summary><div class="panel scroll"><table class="stack"><thead><tr><th>Indicatore</th><th class="num">${a}</th><th class="num">${b}</th><th class="num">Differenza</th><th>Andamento e situazione</th><th class="num">Distanza ${g === "IT" ? "dalla media UE" : "dall'Italia"}</th><th>Fonte</th></tr></thead><tbody>${rows.map(([x, y, i, s]) =>
-        `<tr><td><a href="${link("confronto", { t: g, i: i.id, a, b })}" data-detail>${esc(i.name)}</a>${A.breaks(i, g, a, b).length ? " *" : ""}</td><td class="num"><span>${plain(A.withUnit(x, i), i)}${year(s.from, a)}${long(i) && x !== null ? `<small class="euro">${esc(i.unit)}</small>` : ""}${euro(i, g, s.from)}</span></td><td class="num"><span>${plain(A.withUnit(y, i), i)}${year(s.to, b)}${long(i) && y !== null ? `<small class="euro">${esc(i.unit)}</small>` : ""}${euro(i, g, s.to)}</span></td><td class="num"><span>${plain(A.difference(x, y, i), i)}${euroDiff(i, g, s.from, s.to)}${realChange(i, g, s.from, s.to)}</span></td><td class="nowrap"><span>${trend(x, y, i)}<br>${badge(x, y, i, g)}</span></td><td class="num"><span>${gapText(i, g, s.from, s.to)}</span></td><td>${sourceLink(i)}</td></tr>`).join("")}</tbody></table></div>
+      <details id="elenco" class="fold"${read("openstats.elenco", true) ? " open" : ""}><summary><h2>Tutti gli indicatori (${rows.length})</h2></summary><div class="panel scroll"><table class="stack"><thead><tr><th>Indicatore</th><th class="num">${a}</th><th class="num">${b}</th><th class="num">Differenza</th><th>Andamento e situazione</th><th class="num">Distanza ${g === "IT" ? "dalla media UE" : "dall'Italia"}</th><th>Fonte</th></tr></thead>${sections(rows.map(r => r[2])).map(([t, l]) => `<tbody><tr class="group"><th colspan="7" scope="rowgroup">${esc(t)} (${l.length})</th></tr>${l.map(i => rows.find(r => r[2] === i)).map(([x, y, i, s]) =>
+        `<tr><td><a href="${link("confronto", { t: g, i: i.id, a, b })}" data-detail>${esc(i.name)}</a>${A.breaks(i, g, a, b).length ? " *" : ""}</td><td class="num"><span>${plain(A.withUnit(x, i), i)}${year(s.from, a)}${long(i) && x !== null ? `<small class="euro">${esc(i.unit)}</small>` : ""}${euro(i, g, s.from)}</span></td><td class="num"><span>${plain(A.withUnit(y, i), i)}${year(s.to, b)}${long(i) && y !== null ? `<small class="euro">${esc(i.unit)}</small>` : ""}${euro(i, g, s.to)}</span></td><td class="num"><span>${plain(A.difference(x, y, i), i)}${euroDiff(i, g, s.from, s.to)}${realChange(i, g, s.from, s.to)}</span></td><td class="nowrap"><span>${trend(x, y, i)}<br>${badge(x, y, i, g)}</span></td><td class="num"><span>${gapText(i, g, s.from, s.to)}</span></td><td>${sourceLink(i)}</td></tr>`).join("")}</tbody>`).join("")}</table></div>
       <p class="source">* Metodo di rilevazione cambiato nel periodo: confronto meno preciso.${other ? " Tra parentesi: anno usato al posto di quello scelto, perché il dato manca." : ""}</p></details>
       <h2 id="dettaglio" tabindex="-1">Dettaglio: ${esc(ind.name)}</h2>${meaning(ind)}<div class="filters">${indicatorSelect(all, ind.id)}${cash ? select("v", "Grafici in", [["", ind.unit], ["euro", cash.unit]], shown === cash ? "euro" : "") : ""}</div>${breakNotice(ind, [g], a, b)}
       <div class="cards stats">${card(from, esc(A.withUnit(va, ind)), euro(ind, g, from))}${card(to, esc(A.withUnit(vb, ind)), euro(ind, g, to))}${card("Differenza", esc(A.difference(va, vb, ind)), euroDiff(ind, g, from, to) + realChange(ind, g, from, to))}${card("Andamento", trend(va, vb, ind))}${card("Situazione", badge(va, vb, ind, g))}${gapOf(ind, g, from, to) ? card(`Distanza ${g === "IT" ? "dalla media UE" : "dall'Italia"}`, gapText(ind, g, from, to)) : ""}${rankCard(ind, g, to)}${ind.change === "percent" && growth !== null ? card("Media annua", A.number(growth, 1, true) + "%") : ""}</div>${reading(ind)}
@@ -394,7 +401,7 @@
     const wanted = [...new Set([q.get("i"), ...(q.get("piu") || "").split(",")])].filter(id => byId[id]), found = wanted.map(id => items.find(i => i.id === id)).filter(Boolean);
     const ind = found[0] || items.find(i => i.id === "t_occupazione") || items[0], extra = found.slice(1, MOST), lost = wanted.filter(id => !items.some(i => i.id === id)).map(id => byId[id]);
     const lostNotice = lost.length ? `<p class="notice">Non disponibile per questi territori: ${lost.map(i => `«${esc(i.name)}»`).join(", ")}.</p>` : "";
-    const adder = list => list.length >= MOST ? "" : `<label>Aggiungi un indicatore<select data-more="1"><option value="">Scegli…</option>${[...new Set(items.map(i => i.theme))].map(t => { const l = items.filter(i => i.theme === t && !list.includes(i)); return l.length ? `<optgroup label="${esc(t)}">${options(l.map(i => [i.id, i.name]))}</optgroup>` : ""; }).join("")}</select></label>`;
+    const adder = list => list.length >= MOST ? "" : `<label>Aggiungi un indicatore<select data-more="1"><option value="">Scegli…</option>${sections(items).map(([t, every]) => { const l = every.filter(i => !list.includes(i)); return l.length ? `<optgroup label="${esc(t)}">${options(l.map(i => [i.id, i.name]))}</optgroup>` : ""; }).join("")}</select></label>`;
     const bindMore = list => { const e = main.querySelector("[data-more]"); if (e) e.onchange = () => e.value && set({ i: list[0].id, piu: [...list.slice(1).map(i => i.id), e.value].join(",") }); };
     if (extra.length) return several(q, [ind, ...extra], { mode, region, pool, lists, bind, adder, bindMore, lostNotice });
     const geos = pool.filter(g => ind.series[g]), absent = pool.filter(g => !ind.series[g]);
@@ -585,7 +592,7 @@
   const AREAS = [["Nord", ["ITC1", "ITC2", "ITC3", "ITC4", "ITD1", "ITD2", "ITD3", "ITD4", "ITD5"]], ["Centro", ["ITE1", "ITE2", "ITE3", "ITE4"]], ["Mezzogiorno", ["ITF1", "ITF2", "ITF3", "ITF4", "ITF5", "ITF6", "ITG1", "ITG2"]]];
   const PAIRS = [["t_paga_mediana", "t_occupazione_donne", "Paga e occupazione femminile"], ["t_competenze_numeriche", "t_neet", "Competenze e NEET"], ["t_reddito", "t_speranza_vita", "Reddito e speranza di vita"], ["t_mobilita_laureati", "t_paga_mediana", "Laureati e paga"], ["t_disoccupazione", "t_rapine", "Disoccupazione e rapine"], ["t_acqua_persa", "t_differenziata", "Acqua dispersa e differenziata"]];
   function relations(q) {
-    const items = scope("territori").filter(i => !i.id.endsWith("_popolazione")), find = (key, usual) => items.find(i => i.id === q.get(key)) || byId[usual] || items[0];
+    const items = scope("territori").filter(i => !i.level), find = (key, usual) => items.find(i => i.id === q.get(key)) || byId[usual] || items[0];
     const X = find("x", "t_paga_mediana"), Y = find("y", "t_occupazione_donne"), byProvince = [X, Y].every(i => Object.keys(i.series).some(isProvince)) && q.get("liv") !== "regioni";
     const pool = byProvince ? Object.keys(D.provinces) : D.regions, region = p => D.provinces[p] || p, area = p => AREAS.findIndex(a => a[1].includes(region(p)));
     // L'anno più recente coperto da quasi tutti: i due indicatori possono avere anni diversi.
@@ -623,8 +630,9 @@
   const outcome = r => `<strong class="${OUTCOME[r.status] || "bad"}">${r.status === "Scaduto" ? "Scaduto, non raggiunto" : r.status}</strong>`;
   const goalText = (o, ind) => o.text || `${o.strict ? (o.better === "up" ? "più di " : "meno di ") : o.better === "up" ? "almeno " : "al massimo "}${A.withUnit(o.goal, Number.isInteger(o.goal) ? { ...ind, decimals: 0 } : ind)}`;
   const perYear = (v, ind) => `${A.number(v, 2, true)} ${/^(%|p\.p\.)/.test(ind.unit) ? "p.p." : ind.unit}`;
+  const cited = o => `${esc(o.body)}, ${ext(o.url, o.doc)}`;
   const targetLine = (ind, g) => goals.filter(o => (g === "IT" && o.id === ind.id) || (g !== "IT" && o.t === ind.id)).map(o => { const r = A.outlook(ind, g, o);
-    return r ? `<p class="source"><strong>${o.by ? "Obiettivo" : esc(o.name)}:</strong> ${esc(goalText(o, ind))}${o.by ? ` entro il ${o.by}` : ""}${g === "IT" ? "" : ", come riferimento nazionale o europeo"}. ${outcome(r)}. <a href="${link("obiettivi", { o: o.key })}">Vedi l'obiettivo</a></p>` : ""; }).join("");
+    return r ? `<p class="source"><strong>${o.by ? "Obiettivo" : esc(o.name)}:</strong> ${esc(goalText(o, ind))}${o.by ? ` entro il ${o.by}` : ""}${g === "IT" ? "" : ", come riferimento nazionale o europeo"}. ${outcome(r)}. <a href="${link("obiettivi", { o: o.key })}">Vedi l'obiettivo</a>. Fonte dell'obiettivo: ${cited(o)}.</p>` : ""; }).join("");
 
   function targets(q) {
     const all = goals.map(o => ({ o, ind: byId[o.id], r: A.outlook(byId[o.id], "IT", o) })).filter(x => x.r);
@@ -632,7 +640,7 @@
     const { o, ind, r } = all.find(x => x.o.key === q.get("o")) || all[0], places = o.t && byId[o.t] ? D.regions.filter(g => byId[o.t].series[g]).map(g => [g, A.outlook(byId[o.t], g, o)]) : [];
     const paceText = (r, ind) => r.paces.map(p => `<span class="nowrap">${esc(perYear(p.perYear, ind))} dal ${p.from}</span>`).join("<br>");
     const row = ({ o, ind, r }) => `<tr><td><a href="${link("obiettivi", { o: o.key })}" data-detail>${esc(o.name)}</a></td><td class="num"><span>${esc(A.withUnit(r.value, ind))}<small class="euro">${r.year}</small></span></td>
-      <td class="num"><span>${esc(goalText(o, ind))}<small class="euro">${o.by ? `entro il ${o.by}` : "sempre"}</small></span></td><td class="num"><span>${r.needed === undefined ? "–" : esc(perYear(r.needed, ind))}</span></td><td class="num"><span>${o.by && r.needed !== undefined ? paceText(r, ind) : "–"}</span></td><td>${outcome(r)}</td></tr>`;
+      <td class="num"><span>${esc(goalText(o, ind))}<small class="euro">${o.by ? `entro il ${o.by}` : "sempre"}</small></span></td><td class="num"><span>${r.needed === undefined ? "–" : esc(perYear(r.needed, ind))}</span></td><td class="num"><span>${o.by && r.needed !== undefined ? paceText(r, ind) : "–"}</span></td><td>${outcome(r)}</td><td class="cites"><span>${ext(o.url, o.body, `Fonte dell'obiettivo ${o.name}: ${o.body}, ${o.doc}`)}<small class="euro">${esc(o.doc)}</small></span></td></tr>`;
     const within = v => ind.unit === "%" ? Math.min(100, Math.max(0, v)) : v; // una quota resta tra 0 e 100
     const say = () => {
       const lack = `${A.number(Math.abs(r.goal - r.value), Math.max(ind.decimals, 1))} ${/^(%|p\.p\.)/.test(ind.unit) ? "p.p." : ind.unit}`;
@@ -649,13 +657,13 @@
     };
     main.innerHTML = `<h1>Obiettivi: ci arriviamo in tempo?</h1>
       <p class="lead">Su ${dated.length} obiettivi con una scadenza, <strong>${n("Raggiunto")}</strong> ${n("Raggiunto") === 1 ? "è già raggiunto" : "sono già raggiunti"}, <strong>${n("In linea")}</strong> in linea, <strong>${n("Incerto")}</strong> incerti e <strong>${n("In ritardo", "Si allontana", "Scaduto")}</strong> in ritardo.</p>
-      ${Object.entries(KIND).map(([k, [t, about]]) => { const l = all.filter(x => x.o.kind === k); return l.length ? `<h2>${t}</h2><p class="meaning">${about}</p><div class="panel scroll"><table class="stack"><thead><tr><th>Obiettivo</th><th class="num">Oggi</th><th class="num">Traguardo</th><th class="num">Serve ogni anno</th><th class="num">Ritmo recente, all'anno</th><th>Esito</th></tr></thead><tbody>${l.map(row).join("")}</tbody></table></div>` : ""; }).join("")}
+      ${Object.entries(KIND).map(([k, [t, about]]) => { const l = all.filter(x => x.o.kind === k).sort((x, y) => x.o.name.localeCompare(y.o.name, "it")); return l.length ? `<h2>${t}</h2><p class="meaning">${about}</p><div class="panel scroll"><table class="stack"><thead><tr><th>Obiettivo</th><th class="num">Oggi</th><th class="num">Traguardo</th><th class="num">Serve ogni anno</th><th class="num">Ritmo recente, all'anno</th><th>Esito</th><th>Fonte dell'obiettivo</th></tr></thead><tbody>${l.map(row).join("")}</tbody></table></div>` : ""; }).join("")}
       <details><summary>Come viene calcolato l'esito</summary><div class="panel"><p>La pagina prolunga il ritmo medio degli ultimi 5 e degli ultimi 10 anni fino alla scadenza. <strong>In linea</strong>: entrambi i ritmi bastano. <strong>Incerto</strong>: ne basta uno solo. <strong>In ritardo</strong>: non basta nessuno dei due. <strong>Si allontana</strong>: il valore si muove nella direzione sbagliata.</p><p>È un calcolo semplice, non una previsione: non tiene conto di riforme, crisi o investimenti già decisi. Il 2020, anno della pandemia, è spesso il punto di partenza dei 5 anni e può far sembrare il recupero più rapido.</p></div></details>
       <h2 id="dettaglio" tabindex="-1">Dettaglio: ${esc(o.name)}</h2>${meaning(ind)}<div class="filters">${select("o", "Obiettivo", all.map(x => [x.o.key, x.o.name]), o.key)}</div>
       <div class="cards stats">${card(`Oggi (${r.year})`, esc(A.withUnit(r.value, ind)))}${card(o.by ? `Traguardo ${o.by}` : "Limite", esc(goalText(o, ind)))}${r.needed === undefined ? "" : card("Serve ogni anno", esc(perYear(r.needed, ind)))}${card("Esito", outcome(r))}</div>
       <p>${esc(say())}</p>${o.note ? `<p class="notice">${esc(o.note)}</p>` : ""}${breakNotice(ind, ["IT"], r.paces.at(-1)?.from || r.year, r.year)}
       <div class="panel"><div id="c1"></div></div>
-      <p class="source"><strong>Chi l'ha fissato:</strong> ${esc(o.who)}. <strong>Fonte dell'obiettivo:</strong> ${ext(o.url, o.doc)}, verificata il ${day(window.TARGETS.checked)}.${o.from ? ` Traguardo calcolato da questa pagina a partire dal valore del ${o.from}.` : ""}</p>${source(ind)}
+      <p class="source"><strong>Chi l'ha fissato:</strong> ${esc(o.who)}. <strong>Fonte dell'obiettivo:</strong> ${cited(o)}, verificata il ${day(window.TARGETS.checked)}.${o.from ? ` Traguardo calcolato da questa pagina a partire dal valore del ${o.from}.` : ""}</p>${source(ind)}
       ${places.length ? `<h2>Le regioni rispetto allo stesso traguardo</h2><p class="meaning">${o.kind === "legge" ? "La legge vale per gli ambiti territoriali: il dato regionale è una media." : "Il traguardo non è fissato per le singole regioni: serve solo come termine di paragone."} ${plural(places.filter(p => p[1].done).length, "territorio lo ha già raggiunto", "territori lo hanno già raggiunto")}, su ${places.length}.${places.some(p => !p[1].done && p[1].paces.length === 1) && r.paces.length > 1 ? " Per alcuni territori ci sono dati solo per il ritmo a 5 anni: l'esito è meno sicuro di quello nazionale." : ""}</p>
         <div class="panel"><div id="c2"></div></div><div class="panel scroll"><table class="stack"><thead><tr><th>Territorio</th><th class="num">Oggi</th><th class="num">Ritmo recente, all'anno</th><th>Esito</th></tr></thead><tbody>${[...places].sort((x, y) => (y[1].value - x[1].value) * (o.better === "up" ? 1 : -1)).map(([g, s]) => `<tr><td><a href="${link("confronto", { t: g, i: o.t })}">${esc(nome(g))}</a></td><td class="num"><span>${esc(A.withUnit(s.value, byId[o.t]))}</span></td><td class="num"><span>${s.done ? "–" : paceText(s, byId[o.t])}</span></td><td>${outcome(s)}</td></tr>`).join("")}</tbody></table></div>${o.t === o.id ? "" : source(byId[o.t])}` : ""}`;
     const pts = A.points(ind, "IT").filter(p => p[0] >= String(r.year - 20)), end = o.by && o.by > r.year ? o.by : +r.year, begin = +pts[0][0], d = `%{y:,.${ind.decimals}f}`;
@@ -728,7 +736,7 @@
       <h2>Modifica i criteri</h2>
       <p class="text">Le modifiche valgono subito in tutte le sezioni e restano in questo browser: chi apre la pagina o un tuo link vede i criteri standard.</p>
       <p><button type="button" id="reset"${changed ? "" : " disabled"}>Ripristina tutti i criteri standard${changed ? ` (${changed} modificati)` : ""}</button></p>
-      ${groups.filter(x => x[1].length).map(([t, list]) => `<h3>${t}</h3>${[...new Set(list.map(i => i.theme))].map(theme => `<div class="panel scroll"><table class="stack rules"><thead><tr><th>${esc(theme)}</th><th>Criterio</th><th>Significato</th></tr></thead><tbody>${list.filter(i => i.theme === theme).map(row).join("")}</tbody></table></div>`).join("")}`).join("")}`;
+      ${groups.filter(x => x[1].length).map(([t, list]) => `<h3>${t}</h3>${sections(list).map(([theme, l]) => `<div class="panel scroll"><table class="stack rules"><thead><tr><th>${esc(theme)}</th><th>Criterio</th><th>Significato</th></tr></thead><tbody>${l.map(row).join("")}</tbody></table></div>`).join("")}`).join("")}`;
     main.querySelectorAll("[data-rule]").forEach(e => e.onchange = () => {
       const id = e.dataset.rule, usual = standard[id].good;
       // Un nuovo obiettivo parte dall'ultimo valore dell'Italia, da correggere a mano.
@@ -745,8 +753,10 @@
   function data() {
     main.innerHTML = `<h1>Dati e fonti</h1><p class="lead">Scarica tutti i dati della pagina, oppure controlla da dove arriva ogni indicatore e quando è stato aggiornato.</p>
       <p><button id="csv" type="button">Scarica tutto in CSV</button></p><p class="source">Il file si apre con Excel. Nella colonna Nota: b = cambio di metodo, p = provvisorio, e = stima, d = definizione diversa.</p>
-      <div class="panel scroll"><table><thead><tr><th>Indicatore</th><th>Fonte e dataset</th><th>Dettaglio</th><th>Aggiornato</th></tr></thead><tbody>${D.indicators.map(i =>
-        `<tr><td>${esc(i.name)}${guide(i)[0] ? `<small class="euro">${esc(guide(i)[0])}</small>` : ""}</td><td>${fullSource(i)}</td><td>${detail(i)}</td><td>${day(i.fetched)}${i.error ? `<br><span class="bad">Ultimo tentativo non riuscito: ${esc(i.error)}</span>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+      <div class="panel scroll"><table><thead><tr><th>Indicatore</th><th>Fonte e dataset</th><th>Dettaglio</th><th>Aggiornato</th></tr></thead>${sections(D.indicators).map(([t, l]) => `<tbody><tr class="group"><th colspan="4" scope="rowgroup">${esc(t)} (${l.length})</th></tr>${l.map(i =>
+        `<tr><td>${esc(i.name)}${guide(i)[0] ? `<small class="euro">${esc(guide(i)[0])}</small>` : ""}</td><td>${fullSource(i)}</td><td>${detail(i)}</td><td>${day(i.fetched)}${i.error ? `<br><span class="bad">Ultimo tentativo non riuscito: ${esc(i.error)}</span>` : ""}</td></tr>`).join("")}</tbody>`).join("")}</table></div>
+      <h2 id="fonti-obiettivi">Fonti degli obiettivi</h2><p class="meaning">I traguardi non arrivano dalle banche dati: sono letti in questi documenti, controllati il ${day((window.TARGETS || {}).checked)}.</p>
+      <div class="panel scroll"><table><thead><tr><th>Obiettivo</th><th>Traguardo</th><th>Documento ufficiale</th></tr></thead><tbody>${[...goals].sort((x, y) => x.name.localeCompare(y.name, "it")).map(o => `<tr><td><a href="${link("obiettivi", { o: o.key })}">${esc(o.name)}</a></td><td>${esc(goalText(o, byId[o.id]))}${o.by ? ` entro il ${o.by}` : ""}</td><td>${cited(o)}<small class="euro">${esc(o.who)}</small></td></tr>`).join("")}</tbody></table></div>`;
     document.getElementById("csv").onclick = () => {
       const cell = v => /[";\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v;
       const rows = [["Tema", "Indicatore", "Territorio", "Periodo", "Valore", "Unità", "Nota", "Fonte", "Dataset", "Link alla fonte"]];
@@ -788,7 +798,7 @@
     // Sul telefono ogni riga diventa una scheda: serve il nome della colonna accanto al valore.
     main.querySelectorAll("table.stack").forEach(t => {
       const names = [...t.querySelectorAll("th")].map(th => th.dataset.name || th.textContent);
-      t.querySelectorAll("tbody tr").forEach(tr => [...tr.cells].forEach((td, i) => { td.dataset.label = names[i]; }));
+      t.querySelectorAll("tbody tr:not(.group)").forEach(tr => [...tr.cells].forEach((td, i) => { td.dataset.label = names[i]; }));
     });
     // Un link a un indicatore preciso porta subito al suo dettaglio.
     if (moved && ((page === "confronto" && q.has("i")) || (page === "obiettivi" && q.has("o"))) && document.getElementById("dettaglio")) showDetail();

@@ -169,12 +169,22 @@
     return series;
   }
 
+  // Importo ricavato da una percentuale del PIL.
+  function amount(share, gdp) {
+    const series = {};
+    for (const g of Object.keys(share.series)) {
+      const pts = share.series[g].map(([y, v]) => [y, v, valueAt(gdp, g, y)]).filter(p => !missing(p[2])).map(([y, v, all]) => [y, v * all / 100]);
+      if (pts.length) series[g] = pts;
+    }
+    return series;
+  }
+
   // Primo e ultimo anno, da `from` in poi, con un valore per tutti i territori.
   function commonYears(ind, geos, from) {
     if (!geos.length) return [];
     return points(ind, geos[0]).map(p => p[0]).filter(y => y >= from && geos.every(g => valueAt(ind, g, y) !== null));
   }
 
-  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, trend, verdict, difference, criterion, points, valueAt, last, span, typical, pace, outlook, real, gap, correlation, breaks, yearlyChange, averageGrowth, ratio, sum, commonYears };
+  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, trend, verdict, difference, criterion, points, valueAt, last, span, typical, pace, outlook, real, gap, correlation, breaks, yearlyChange, averageGrowth, ratio, amount, sum, commonYears };
   if (typeof module !== "undefined") module.exports = api; else root.A = api;
 })(this);

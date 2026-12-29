@@ -115,3 +115,7 @@ test("esito di un obiettivo", () => {
   assert.equal(run([["2025", -3.1]], { goal: -3, better: "up" }).status, "Non rispettato");
   assert.equal(run([["2025", -2.9]], { goal: -3, better: "up" }).status, "Rispettato");
 });
+
+test("importo da una percentuale del PIL", () => {
+  assert.deepEqual(A.amount({ series: { IT: [["2020", 20], ["2021", 25]], FR: [["2020", 1]] } }, { series: { IT: [["2020", 1500]] } }), { IT: [["2020", 300]] });
+});

@@ -91,7 +91,8 @@ WHERE indicator = 'nascite' AND geo = 'IT' AND a.period = '2015' AND b.period = 
 
 ## Leggere bene i confronti
 
-- **Obiettivi**: `site/targets.js` contiene traguardo, scadenza e documento ufficiale. **Va aggiornato a mano** quando cambiano: di sicuro ogni ottobre per deficit e debito (Documento programmatico di finanza pubblica). L'esito prolunga il ritmo medio di 5 e 10 anni: non è una previsione.
+- **Obiettivi**: `site/targets.js` contiene traguardo, scadenza e documento ufficiale, citato accanto a ogni obiettivo e nella sezione Fonti. **Va aggiornato a mano** quando cambiano: di sicuro ogni ottobre per deficit e debito (Documento programmatico di finanza pubblica). L'esito prolunga il ritmo medio di 5 e 10 anni: non è una previsione.
+- **Ordine degli indicatori**: in tutte le sezioni sono raggruppati per tema e in ordine alfabetico dentro ogni tema. L'ordine dei temi è in `THEMES`, in `site/app.js`.
 - **Guida alla lettura**: `site/guide.js` spiega per ogni indicatore che cosa misura, come leggerlo e a cosa fare attenzione. Un nuovo indicatore deve avere la sua voce, altrimenti il test fallisce.
 - **Euro correnti o reali**: il menu in alto converte tutti gli importi ai prezzi dell'anno scelto, dal 2000 in poi, con l'indice IPCA. L'anno cambia i valori in euro, non le variazioni in percentuale. Le serie già reali alla fonte, come il PIL a prezzi 2020, restano come sono. Per i territori si usa l'indice nazionale, perché quello locale non è disponibile per tutte le province.
 - **Variazione minima**: sotto metà della variazione annua tipica dell'indicatore (mediana) la pagina non dà giudizi. La soglia si cambia in Criteri. È una regola pratica, non un test statistico.

@@ -294,7 +294,7 @@ def test_targets_point_to_known_indicators_and_official_documents():
     for row in rows:
         ids = re.findall(r"\b(?:id|t): \"(\w+)\"", row)
         assert ids and all(i in FULL for i in ids), row
-        assert re.search(r'url: "https://[^"]+"', row) and 'who: "' in row and 'doc: "' in row
+        assert re.search(r'url: "https://[^"]+"', row) and 'who: "' in row and 'doc: "' in row and 'body: "' in row
         assert re.search(r'kind: "(italia|ue|legge)"', row)
         good = FULL[ids[0]].good
         assert re.search(rf'better: "{good}"', row), row
