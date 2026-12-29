@@ -140,3 +140,6 @@ tr.group th { padding-top: 18px; color: var(--ink); font-size: 1rem; border-bott
 tbody:first-of-type tr.group th { padding-top: 10px; }
 .cites { min-width: 11rem; }
 @media (max-width: 640px) { .stack tr.group { border-bottom: 0; padding-bottom: 0; } .stack tr.group th { display: block; border: 0; padding: 14px 6px 0; } .cites { min-width: 0; } }
+
+/* Confronto tra anni: sette colonne, le righe piccole vanno a capo per lasciare spazio al nome. */
+@media (min-width: 641px) { .years th, .years td { padding-left: 6px; padding-right: 6px; } .years td.num { white-space: normal; } .years td:nth-child(2), .years td:nth-child(3) { min-width: 6.9rem; } .years td:nth-child(4) { min-width: 13rem; } .years td:nth-child(6) { min-width: 8.5rem; } }
