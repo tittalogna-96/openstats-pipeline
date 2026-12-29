@@ -621,7 +621,7 @@
   const KIND = { italia: ["Impegni e piani dell'Italia", "Fissati dal governo italiano o concordati dall'Italia con l'UE."], ue: ["Obiettivi e limiti europei", "Gli obiettivi valgono per la media dell'Unione: per la singola Italia sono un termine di paragone, non un obbligo. I due limiti su deficit e debito valgono invece per ogni Paese."], legge: ["Obblighi di legge", "Fissati da una legge italiana."] };
   const OUTCOME = { "Raggiunto": "good", "Rispettato": "good", "In linea": "good", "Incerto": "flat", "n.d.": "flat" };
   const outcome = r => `<strong class="${OUTCOME[r.status] || "bad"}">${r.status === "Scaduto" ? "Scaduto, non raggiunto" : r.status}</strong>`;
-  const goalText = (o, ind) => `${o.strict ? (o.better === "up" ? "più di " : "meno di ") : o.better === "up" ? "almeno " : "al massimo "}${A.withUnit(o.goal, ind)}`;
+  const goalText = (o, ind) => o.text || `${o.strict ? (o.better === "up" ? "più di " : "meno di ") : o.better === "up" ? "almeno " : "al massimo "}${A.withUnit(o.goal, Number.isInteger(o.goal) ? { ...ind, decimals: 0 } : ind)}`;
   const perYear = (v, ind) => `${A.number(v, 2, true)} ${/^(%|p\.p\.)/.test(ind.unit) ? "p.p." : ind.unit}`;
   const targetLine = (ind, g) => goals.filter(o => (g === "IT" && o.id === ind.id) || (g !== "IT" && o.t === ind.id)).map(o => { const r = A.outlook(ind, g, o);
     return r ? `<p class="source"><strong>${o.by ? "Obiettivo" : esc(o.name)}:</strong> ${esc(goalText(o, ind))}${o.by ? ` entro il ${o.by}` : ""}${g === "IT" ? "" : ", come riferimento nazionale o europeo"}. ${outcome(r)}. <a href="${link("obiettivi", { o: o.key })}">Vedi l'obiettivo</a></p>` : ""; }).join("");
@@ -633,12 +633,18 @@
     const paceText = (r, ind) => r.paces.map(p => `<span class="nowrap">${esc(perYear(p.perYear, ind))} dal ${p.from}</span>`).join("<br>");
     const row = ({ o, ind, r }) => `<tr><td><a href="${link("obiettivi", { o: o.key })}" data-detail>${esc(o.name)}</a></td><td class="num"><span>${esc(A.withUnit(r.value, ind))}<small class="euro">${r.year}</small></span></td>
       <td class="num"><span>${esc(goalText(o, ind))}<small class="euro">${o.by ? `entro il ${o.by}` : "sempre"}</small></span></td><td class="num"><span>${r.needed === undefined ? "–" : esc(perYear(r.needed, ind))}</span></td><td class="num"><span>${o.by && r.needed !== undefined ? paceText(r, ind) : "–"}</span></td><td>${outcome(r)}</td></tr>`;
+    const within = v => ind.unit === "%" ? Math.min(100, Math.max(0, v)) : v; // una quota resta tra 0 e 100
     const say = () => {
       const lack = `${A.number(Math.abs(r.goal - r.value), Math.max(ind.decimals, 1))} ${/^(%|p\.p\.)/.test(ind.unit) ? "p.p." : ind.unit}`;
-      if (r.done) return o.by ? "Il traguardo è già stato raggiunto. Va mantenuto fino alla scadenza." : "Il limite oggi è rispettato.";
-      if (r.status === "Scaduto") return `La scadenza del ${o.by} è passata e mancano ancora ${lack}.`;
-      if (!o.by) return `Oggi il limite è superato di ${lack}. Non c'è una data entro cui rientrare.`;
-      const each = r.paces.map(p => `Con il ritmo tenuto dal ${p.from} (${perYear(p.perYear, ind)} l'anno) nel ${o.by} si arriverebbe a ${A.withUnit(p.at, ind)}${p.arrives ? ": abbastanza" : p.year === null ? ": ci si allontana dal traguardo" : p.year > 2100 ? ": non basta" : `: il traguardo slitterebbe al ${p.year}`}.`);
+      if (r.done) {
+        if (!o.by) return "Il limite oggi è rispettato.";
+        if (o.by > +r.year) return "Il traguardo è già stato raggiunto. Va mantenuto fino alla scadenza.";
+        const first = A.points(ind, "IT").find(p => A.outlook({ ...ind, series: { IT: [p] } }, "IT", o).done)[0];
+        return +first > o.by ? `Il traguardo è stato raggiunto nel ${first}, ${first - o.by} anni dopo la scadenza.` : "Il traguardo è stato raggiunto in tempo.";
+      }
+      if (r.status === "Scaduto") return `La scadenza del ${o.by} è passata e mancano ancora ${lack.replace(/\.$/, "")}.`;
+      if (!o.by) return `Oggi il limite è superato di ${lack.replace(/\.$/, "")}. Non c'è una data entro cui rientrare.`;
+      const each = r.paces.map(p => `Con il ritmo tenuto dal ${p.from} (${perYear(p.perYear, ind)} l'anno) nel ${o.by} si arriverebbe a ${A.withUnit(within(p.at), ind)}${p.arrives ? ": in tempo" : p.year === null ? ": ci si allontana dal traguardo" : p.year > 2100 ? ": non basta" : `: il traguardo slitterebbe al ${p.year}`}.`);
       return `Mancano ${lack} e servono ${perYear(r.needed, ind)} l'anno. ${each.join(" ")}`;
     };
     main.innerHTML = `<h1>Obiettivi: ci arriviamo in tempo?</h1>
@@ -650,14 +656,14 @@
       <p>${esc(say())}</p>${o.note ? `<p class="notice">${esc(o.note)}</p>` : ""}${breakNotice(ind, ["IT"], r.paces.at(-1)?.from || r.year, r.year)}
       <div class="panel"><div id="c1"></div></div>
       <p class="source"><strong>Chi l'ha fissato:</strong> ${esc(o.who)}. <strong>Fonte dell'obiettivo:</strong> ${ext(o.url, o.doc)}, verificata il ${day(window.TARGETS.checked)}.${o.from ? ` Traguardo calcolato da questa pagina a partire dal valore del ${o.from}.` : ""}</p>${source(ind)}
-      ${places.length ? `<h2>Le regioni rispetto allo stesso traguardo</h2><p class="meaning">${o.kind === "legge" ? "La legge vale per gli ambiti territoriali: il dato regionale è una media." : "Il traguardo non è fissato per le singole regioni: serve solo come termine di paragone."} ${plural(places.filter(p => p[1].done).length, "territorio lo ha già raggiunto", "territori lo hanno già raggiunto")}, su ${places.length}.</p>
+      ${places.length ? `<h2>Le regioni rispetto allo stesso traguardo</h2><p class="meaning">${o.kind === "legge" ? "La legge vale per gli ambiti territoriali: il dato regionale è una media." : "Il traguardo non è fissato per le singole regioni: serve solo come termine di paragone."} ${plural(places.filter(p => p[1].done).length, "territorio lo ha già raggiunto", "territori lo hanno già raggiunto")}, su ${places.length}.${places.some(p => !p[1].done && p[1].paces.length === 1) && r.paces.length > 1 ? " Per alcuni territori ci sono dati solo per il ritmo a 5 anni: l'esito è meno sicuro di quello nazionale." : ""}</p>
         <div class="panel"><div id="c2"></div></div><div class="panel scroll"><table class="stack"><thead><tr><th>Territorio</th><th class="num">Oggi</th><th class="num">Ritmo recente, all'anno</th><th>Esito</th></tr></thead><tbody>${[...places].sort((x, y) => (y[1].value - x[1].value) * (o.better === "up" ? 1 : -1)).map(([g, s]) => `<tr><td><a href="${link("confronto", { t: g, i: o.t })}">${esc(nome(g))}</a></td><td class="num"><span>${esc(A.withUnit(s.value, byId[o.t]))}</span></td><td class="num"><span>${s.done ? "–" : paceText(s, byId[o.t])}</span></td><td>${outcome(s)}</td></tr>`).join("")}</tbody></table></div>${o.t === o.id ? "" : source(byId[o.t])}` : ""}`;
     const pts = A.points(ind, "IT").filter(p => p[0] >= String(r.year - 20)), end = o.by && o.by > r.year ? o.by : +r.year, begin = +pts[0][0], d = `%{y:,.${ind.decimals}f}`;
     const line = (x, y, name, color, dash, width = 2) => ({ x, y, name, mode: "lines", line: { color: css(color), width, dash }, hovertemplate: d });
     const traces = [line(pts.map(p => +p[0]), pts.map(p => p[1]), "Dati ufficiali", "--s1", "solid", 3), line([begin, end], [o.goal, o.goal], o.by ? "Traguardo" : "Limite", "--muted", "dash")];
     if (r.needed !== undefined) { const years = [...Array(end - r.year + 1)].map((_, i) => +r.year + i);
       traces.push(line(years, years.map(y => r.value + r.needed * (y - r.year)), "Percorso necessario", "--s3", "dot"));
-      r.paces.forEach((p, i) => traces.push(line(years, years.map(y => r.value + p.perYear * (y - r.year)), `Ritmo dal ${p.from}`, i ? "--s4" : "--s2", "dot"))); }
+      r.paces.forEach((p, i) => traces.push(line(years, years.map(y => within(r.value + p.perYear * (y - r.year))), `Ritmo dal ${p.from}`, i ? "--s5" : "--s2", "dot"))); }
     plot("c1", traces, { title: { ...heading(ind), text: `<b>${wrap(`${o.name}, Italia`)}</b><br>${wrap(`Fonte: ${datasets(ind).map(s => `${s.name}, ${s.dataset}`).join(" e ")}. Proiezioni calcolate da questa pagina`)}` }, height: 440, showlegend: true, margin: { l: 8, r: 24, t: narrow() ? 185 : 100, b: 8 }, xaxis: yearAxis([begin, end]), yaxis: { title: { text: ind.unit } } });
     if (places.length) {
       const T = byId[o.t]; ranking("c2", [...places.map(([g, s]) => [g, s.value]), ["IT", A.last(T, "IT")[1]]], T.unit, T.decimals, heading(T, `${T.name}, ${A.last(T, "IT")[0]}. La linea indica il traguardo`));
