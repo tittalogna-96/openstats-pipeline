@@ -285,3 +285,16 @@ def test_every_indicator_has_a_reading_guide():
     needed = {i for i, ind in FULL.items() if ind.scope != "eta" and not i.endswith("_senza")}
     assert not {i for i in needed if not {i, i.removeprefix("t_")} & written}
     assert not {w for w in written if w not in FULL}
+
+
+def test_targets_point_to_known_indicators_and_official_documents():
+    text = (Path(__file__).parent.parent / "site" / "targets.js").read_text(encoding="utf-8")
+    rows = [line for line in text.splitlines() if line.startswith("  { ")]
+    assert len(rows) >= 15
+    for row in rows:
+        ids = re.findall(r"\b(?:id|t): \"(\w+)\"", row)
+        assert ids and all(i in FULL for i in ids), row
+        assert re.search(r'url: "https://[^"]+"', row) and 'who: "' in row and 'doc: "' in row and 'body: "' in row
+        assert re.search(r'kind: "(italia|ue|legge)"', row)
+        good = FULL[ids[0]].good
+        assert re.search(rf'better: "{good}"', row), row

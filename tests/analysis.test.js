@@ -96,3 +96,44 @@ test("divario e correlazione", () => {
   assert.ok(Math.abs(A.correlation([[1, 2], [2, 4], [3, 6]]) - 1) < 1e-12);
   assert.equal(A.correlation([[1, 1], [1, 2], [1, 3]]), null);
 });
+
+test("esito di un obiettivo", () => {
+  const ind = v => ({ unit: "%", decimals: 1, change: "points", series: { IT: v } }), up = { goal: 73, better: "up", by: 2030 };
+  const run = (v, o) => A.outlook(ind(v), "IT", o);
+  // Con il ritmo a 5 anni si arriva, con quello a 10 no: incerto.
+  const r = run([["2015", 60.5], ["2020", 61.9], ["2025", 67.6]], up);
+  assert.equal(r.status, "Incerto");
+  assert.ok(Math.abs(r.needed - 1.08) < 1e-9);
+  assert.deepEqual(r.paces.map(p => [p.from, p.arrives, p.year]), [["2020", true, 2030], ["2015", false, 2033]]);
+  assert.equal(run([["2015", 50], ["2020", 60], ["2025", 70]], up).status, "In linea");
+  assert.equal(run([["2015", 60], ["2020", 61], ["2025", 62]], up).status, "In ritardo");
+  assert.equal(run([["2015", 64], ["2020", 63], ["2025", 62]], up).status, "Si allontana");
+  assert.equal(run([["2020", 60], ["2025", 73]], up).status, "Raggiunto");
+  assert.equal(run([["2025", 8]], { goal: 8, strict: true, better: "down", by: 2030 }).status, "n.d.");
+  assert.equal(run([["2025", 7.9]], { goal: 8, strict: true, better: "down", by: 2030 }).status, "Raggiunto");
+  assert.equal(run([["2020", 50], ["2024", 60]], { goal: 65, better: "up", by: 2012 }).status, "Scaduto");
+  assert.equal(run([["2025", -3.1]], { goal: -3, better: "up" }).status, "Non rispettato");
+  assert.equal(run([["2025", -2.9]], { goal: -3, better: "up" }).status, "Rispettato");
+});
+
+test("importo da una percentuale del PIL", () => {
+  assert.deepEqual(A.amount({ series: { IT: [["2020", 20], ["2021", 25]], FR: [["2020", 1]] } }, { series: { IT: [["2020", 1500]] } }), { IT: [["2020", 300]] });
+});
+
+test("promemoria dei traguardi", () => {
+  const days = ["04-20", "10-15"];
+  assert.equal(A.nextReview("2026-12-29", days), "2027-04-20");
+  assert.equal(A.nextReview("2026-12-29", days.slice(-1)), "2027-10-15");
+  assert.equal(A.nextReview("2027-04-20", days), "2027-10-15");
+  global.window = {};
+  require("../site/targets.js");
+  const reminder = require("../scripts/reminder.js"), boxes = t => (t.body.match(/- \[ \]/g) || []).length;
+  const april = reminder(window.TARGETS, "2027-04-20", "a/b"), october = reminder(window.TARGETS, "2027-10-15", "a/b");
+  assert.equal(april.title, "Verifica i traguardi: aprile 2027");
+  assert.equal(boxes(april), 2);
+  assert.equal(boxes(october), window.TARGETS.list.length);
+  assert.ok(!/undefined|NaN/.test(april.body + october.body));
+  // I giorni nel workflow e nella pagina devono restare uguali.
+  const workflow = require("node:fs").readFileSync(`${__dirname}/../.github/workflows/reminder.yml`, "utf8");
+  for (const d of window.TARGETS.review) { const [m, g] = d.split("-").map(Number); assert.ok(workflow.includes(` ${g} ${m} *"`), d); }
+});

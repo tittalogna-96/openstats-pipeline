@@ -79,6 +79,35 @@
     return steps.length < 5 ? 0 : steps[Math.floor(steps.length / 2)];
   }
 
+  // Ritmo annuo medio negli ultimi `window` anni; se l'anno di partenza manca vale il precedente più vicino.
+  function pace(ind, geo, window) {
+    const now = last(ind, geo); if (!now) return null;
+    const start = points(ind, geo).filter(p => p[0] <= String(now[0] - window)).at(-1);
+    return start ? { from: start[0], perYear: (now[1] - start[1]) / (now[0] - start[0]) } : null;
+  }
+  // A che punto è un obiettivo. Due ritmi, a 5 e 10 anni: se non sono d'accordo l'esito resta incerto.
+  function outlook(ind, geo, { goal, better, by, strict }) {
+    const now = last(ind, geo); if (!now || missing(goal)) return null;
+    const side = better === "up" ? 1 : -1, short = v => (goal - v) * side; // quanto manca, sempre positivo
+    const value = round(now[1], ind.decimals), done = strict ? short(value) < 0 : short(value) <= 0;
+    const paces = [5, 10].map(w => pace(ind, geo, w)).filter((p, i, l) => p && l.findIndex(o => o && o.from === p.from) === i);
+    const out = { year: now[0], value: now[1], goal, by, missing: done ? 0 : short(now[1]), done, paces };
+    if (done) return { ...out, status: by ? "Raggiunto" : "Rispettato" };
+    if (!by) return { ...out, status: "Non rispettato" };
+    if (by <= +now[0]) return { ...out, status: "Scaduto" };
+    out.needed = (goal - now[1]) / (by - now[0]);
+    for (const p of paces) { p.at = now[1] + p.perYear * (by - now[0]); p.arrives = short(p.at) <= 1e-9; p.year = p.perYear * side > 0 ? Math.ceil(+now[0] + short(now[1]) / Math.abs(p.perYear) - 1e-9) : null; }
+    const yes = paces.filter(p => p.arrives).length;
+    out.status = !paces.length ? "n.d." : yes === paces.length ? "In linea" : yes ? "Incerto" : paces.every(p => p.perYear * side <= 0) ? "Si allontana" : "In ritardo";
+    return out;
+  }
+
+  // Prima data di verifica dopo l'ultima fatta. days: ["mese-giorno"].
+  function nextReview(checked, days) {
+    const year = +checked.slice(0, 4);
+    return [year, year + 1].flatMap(y => days.map(d => `${y}-${d}`)).filter(d => d > checked).sort()[0];
+  }
+
   // Euro al netto dell'inflazione, ai prezzi dell'anno scelto (di norma l'ultimo disponibile). Per i territori vale l'indice nazionale.
   function real(series, prices, base = points(prices, "IT").at(-1)[0]) {
     const last = points(prices, "IT").at(-1)[0], out = {};
@@ -146,12 +175,22 @@
     return series;
   }
 
+  // Importo ricavato da una percentuale del PIL.
+  function amount(share, gdp) {
+    const series = {};
+    for (const g of Object.keys(share.series)) {
+      const pts = share.series[g].map(([y, v]) => [y, v, valueAt(gdp, g, y)]).filter(p => !missing(p[2])).map(([y, v, all]) => [y, v * all / 100]);
+      if (pts.length) series[g] = pts;
+    }
+    return series;
+  }
+
   // Primo e ultimo anno, da `from` in poi, con un valore per tutti i territori.
   function commonYears(ind, geos, from) {
     if (!geos.length) return [];
     return points(ind, geos[0]).map(p => p[0]).filter(y => y >= from && geos.every(g => valueAt(ind, g, y) !== null));
   }
 
-  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, trend, verdict, difference, criterion, points, valueAt, last, span, typical, real, gap, correlation, breaks, yearlyChange, averageGrowth, ratio, sum, commonYears };
+  const api = { missing, number, withUnit, change, changeUnit, changeText, changeDecimals, trend, verdict, difference, criterion, points, valueAt, last, span, typical, pace, outlook, nextReview, real, gap, correlation, breaks, yearlyChange, averageGrowth, ratio, amount, sum, commonYears };
   if (typeof module !== "undefined") module.exports = api; else root.A = api;
 })(this);

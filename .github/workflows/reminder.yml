@@ -1,0 +1,27 @@
+# Due volte l'anno apre un avviso (issue) con i traguardi da verificare a mano. Non usa AI.
+name: promemoria traguardi
+on:
+  schedule:
+    - cron: "17 7 20 4 *" # 20 aprile, dopo il Documento di finanza pubblica
+    - cron: "17 7 15 10 *" # 15 ottobre, dopo il Documento programmatico di finanza pubblica
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  reminder:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apre l'avviso
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/reminder.js "$(date -u +%F)" "$GITHUB_REPOSITORY" > avviso.md
+          titolo=$(head -n 1 avviso.md)
+          tail -n +2 avviso.md > testo.md
+          if gh issue list --state open --limit 100 --json title --jq '.[].title' | grep -Fxq "$titolo"; then
+            echo "Avviso già aperto"
+          else
+            gh issue create --title "$titolo" --body-file testo.md --assignee "$GITHUB_REPOSITORY_OWNER"
+          fi

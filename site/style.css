@@ -109,7 +109,7 @@ footer a { color: var(--accent); }
   .stack td:first-child::before { content: none; }
   .stack.rules td:first-child { width: auto; }
 }
-@media print { nav, .filters, details:not(.fold), button { display: none; } }
+@media print { nav, .filters, details:not(.fold), .fold-all, button:not(.section) { display: none; } }
 
 @media (max-width: 640px) { td:first-child { min-width: 0; } }
 
@@ -134,3 +134,22 @@ footer a { color: var(--accent); }
 .guide { display: grid; gap: 6px 28px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); border-left: 3px solid var(--s1); padding: 2px 0 2px 16px; margin: 4px 0 18px; }
 .guide p { margin: 0; font-size: .95rem; } .guide strong { display: block; font-size: .875rem; color: var(--muted); font-weight: 600; }
 #dettaglio:focus { outline: none; }
+
+/* Sezioni dentro le tabelle */
+tr.group th { padding-top: 18px; color: var(--ink); font-size: 1rem; border-bottom: 1px solid var(--line); text-align: left; }
+tbody:first-of-type tr.group th { padding-top: 10px; }
+.cites { min-width: 11rem; }
+@media (max-width: 640px) { .stack tr.group { border-bottom: 0; padding-bottom: 0; } .stack tr.group th { display: block; border: 0; padding: 14px 6px 0; } .cites { min-width: 0; } }
+
+/* Confronto tra anni: sette colonne, le righe piccole vanno a capo per lasciare spazio al nome. */
+@media (min-width: 641px) { .years th, .years td { padding-left: 6px; padding-right: 6px; } .years td.num { white-space: normal; } .years td:nth-child(2), .years td:nth-child(3) { min-width: 6.9rem; } .years td:nth-child(4) { min-width: 13rem; } .years td:nth-child(6) { min-width: 8.5rem; } }
+
+/* Tendine delle sezioni nel confronto tra anni */
+[data-section] .group { cursor: pointer; }
+.section { background: none; border: 0; padding: 4px 0; min-height: 0; font: inherit; color: inherit; cursor: pointer; }
+.section::before { content: "▾"; display: inline-block; width: 1.2em; color: var(--accent); }
+.closed .section::before { content: "▸"; }
+.closed tr:not(.group) { display: none; } .closed > .cards { display: none; }
+h2.group { margin: 26px 0 12px; } .closed > h2.group { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); } .fold-all + section > h2 { margin-top: 14px; }
+.group small { margin-left: 10px; font-weight: 400; font-size: .85rem; }
+.fold-all { margin: 10px 0 0; }
