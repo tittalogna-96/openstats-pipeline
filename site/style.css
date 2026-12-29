@@ -109,6 +109,28 @@ footer a { color: var(--accent); }
   .stack td:first-child::before { content: none; }
   .stack.rules td:first-child { width: auto; }
 }
-@media print { nav, .filters, details, button { display: none; } }
+@media print { nav, .filters, details:not(.fold), button { display: none; } }
 
 @media (max-width: 640px) { td:first-child { min-width: 0; } }
+
+/* Elenco richiudibile: la freccia è la stessa per tutto il titolo. */
+.fold { margin-top: 30px; }
+.fold > summary { width: fit-content; color: var(--ink); }
+.fold > summary h2 { display: inline; margin: 0 0 0 4px; }
+.fold > summary::marker { color: var(--accent); }
+.fold > .panel { margin-top: 8px; }
+.fold + h2 { margin-top: 28px; }
+#dettaglio { scroll-margin-top: 16px; }
+
+/* Più indicatori per territorio */
+.duo { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.duo > .panel { margin: 0; }
+@media (min-width: 940px) { .duo:has(> .panel + .panel) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.several th { vertical-align: bottom; } .several th .sort { text-align: inherit; }
+.several .euro.good { color: var(--good); } .several .euro.bad { color: var(--bad); }
+
+/* Guida alla lettura */
+.meaning { margin: -4px 0 16px; max-width: 78ch; }
+.guide { display: grid; gap: 6px 28px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); border-left: 3px solid var(--s1); padding: 2px 0 2px 16px; margin: 4px 0 18px; }
+.guide p { margin: 0; font-size: .95rem; } .guide strong { display: block; font-size: .875rem; color: var(--muted); font-weight: 600; }
+#dettaglio:focus { outline: none; }
