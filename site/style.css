@@ -121,3 +121,10 @@ footer a { color: var(--accent); }
 .fold > .panel { margin-top: 8px; }
 .fold + h2 { margin-top: 28px; }
 #dettaglio { scroll-margin-top: 16px; }
+
+/* Più indicatori per territorio */
+.duo { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.duo > .panel { margin: 0; }
+@media (min-width: 940px) { .duo:has(> .panel + .panel) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.several th { vertical-align: bottom; } .several th .sort { text-align: inherit; }
+.several .euro.good { color: var(--good); } .several .euro.bad { color: var(--bad); }

@@ -85,6 +85,9 @@ test("euro al netto dell'inflazione", () => {
   const real = A.real({ IT: [["2020", 40], ["2025", 45]], ITC4: [["1990", 1], ["2020", 8, "b"]] }, prices);
   assert.deepEqual(real, { IT: [["2020", 50], ["2025", 45]], ITC4: [["2020", 10, "b"]] });
   assert.deepEqual(A.real({ IT: [["2026-10", 7]] }, prices), { IT: [["2026-10", 7]] });
+  // Ai prezzi di un anno passato: i valori cambiano, la variazione in % no.
+  assert.deepEqual(A.real({ IT: [["2020", 40], ["2025", 45], ["2026-10", 45]] }, prices, "2020"), { IT: [["2020", 40], ["2025", 36], ["2026-10", 36]] });
+  assert.deepEqual(A.real({ FR: [["2025", 5]] }, { series: { ...prices.series, FR: [["2025", 100]] } }, "2020"), {});
 });
 test("divario e correlazione", () => {
   const ind = { unit: "%", decimals: 1, change: "points", series: { IT: [["2015", 50], ["2025", 60]], EU: [["2015", 60], ["2025", 66]] } };

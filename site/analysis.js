@@ -79,13 +79,14 @@
     return steps.length < 5 ? 0 : steps[Math.floor(steps.length / 2)];
   }
 
-  // Euro al netto dell'inflazione, ai prezzi dell'ultimo anno disponibile. Per i territori vale l'indice nazionale.
-  function real(series, prices) {
-    const base = points(prices, "IT").at(-1)[0], out = {};
+  // Euro al netto dell'inflazione, ai prezzi dell'anno scelto (di norma l'ultimo disponibile). Per i territori vale l'indice nazionale.
+  function real(series, prices, base = points(prices, "IT").at(-1)[0]) {
+    const last = points(prices, "IT").at(-1)[0], out = {};
     for (const g of Object.keys(series)) {
       const index = new Map((prices.series[g] || prices.series.IT).map(p => [p[0], p[1]])), year = p => p.slice(0, 4);
       // Dopo l'ultimo indice disponibile (mesi recenti) vale quello dell'ultimo anno.
-      const at = p => index.get(year(p)) ?? (year(p) > base ? index.get(base) : undefined);
+      const at = p => index.get(year(p)) ?? (year(p) > last ? index.get(last) : undefined);
+      if (!index.has(base)) continue; // Paese senza indice in quell'anno
       const pts = series[g].filter(p => at(p[0])).map(([p, v, f]) => f ? [p, v * index.get(base) / at(p), f] : [p, v * index.get(base) / at(p)]);
       if (pts.length) out[g] = pts;
     }
