@@ -96,3 +96,22 @@ test("divario e correlazione", () => {
   assert.ok(Math.abs(A.correlation([[1, 2], [2, 4], [3, 6]]) - 1) < 1e-12);
   assert.equal(A.correlation([[1, 1], [1, 2], [1, 3]]), null);
 });
+
+test("esito di un obiettivo", () => {
+  const ind = v => ({ unit: "%", decimals: 1, change: "points", series: { IT: v } }), up = { goal: 73, better: "up", by: 2030 };
+  const run = (v, o) => A.outlook(ind(v), "IT", o);
+  // Con il ritmo a 5 anni si arriva, con quello a 10 no: incerto.
+  const r = run([["2015", 60.5], ["2020", 61.9], ["2025", 67.6]], up);
+  assert.equal(r.status, "Incerto");
+  assert.ok(Math.abs(r.needed - 1.08) < 1e-9);
+  assert.deepEqual(r.paces.map(p => [p.from, p.arrives, p.year]), [["2020", true, 2030], ["2015", false, 2033]]);
+  assert.equal(run([["2015", 50], ["2020", 60], ["2025", 70]], up).status, "In linea");
+  assert.equal(run([["2015", 60], ["2020", 61], ["2025", 62]], up).status, "In ritardo");
+  assert.equal(run([["2015", 64], ["2020", 63], ["2025", 62]], up).status, "Si allontana");
+  assert.equal(run([["2020", 60], ["2025", 73]], up).status, "Raggiunto");
+  assert.equal(run([["2025", 8]], { goal: 8, strict: true, better: "down", by: 2030 }).status, "n.d.");
+  assert.equal(run([["2025", 7.9]], { goal: 8, strict: true, better: "down", by: 2030 }).status, "Raggiunto");
+  assert.equal(run([["2020", 50], ["2024", 60]], { goal: 65, better: "up", by: 2012 }).status, "Scaduto");
+  assert.equal(run([["2025", -3.1]], { goal: -3, better: "up" }).status, "Non rispettato");
+  assert.equal(run([["2025", -2.9]], { goal: -3, better: "up" }).status, "Rispettato");
+});

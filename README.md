@@ -24,6 +24,7 @@ Lo stesso pulsante serve per aggiornare i dati senza aspettare il lunedì.
 |---|---|
 | Panoramica | Italia, una regione o una provincia: ultimo valore, variazione annua, situazione |
 | Confronto tra anni | Due anni a scelta per qualsiasi territorio: differenza, crescita o diminuzione, miglioramento o peggioramento |
+| Obiettivi | Traguardi ufficiali di Italia e UE: quanto manca e se il ritmo degli ultimi 5 e 10 anni basta |
 | Regioni e province | Tutte le regioni, tutte le province (anche di una sola regione) o solo i territori scelti, con uno o più indicatori insieme (fino a sei) |
 | Spesa pubblica | Le dieci funzioni di spesa, con pensioni, energia, università: in % del PIL, su 100 € di spesa, in euro o per abitante |
 | Analisi: Rapporti | Il peso di una voce su un'altra a scelta: pensioni sul PIL, istruzione sulle pensioni, sanità per abitante... |
@@ -90,6 +91,7 @@ WHERE indicator = 'nascite' AND geo = 'IT' AND a.period = '2015' AND b.period = 
 
 ## Leggere bene i confronti
 
+- **Obiettivi**: `site/targets.js` contiene traguardo, scadenza e documento ufficiale. **Va aggiornato a mano** quando cambiano: di sicuro ogni ottobre per deficit e debito (Documento programmatico di finanza pubblica). L'esito prolunga il ritmo medio di 5 e 10 anni: non è una previsione.
 - **Guida alla lettura**: `site/guide.js` spiega per ogni indicatore che cosa misura, come leggerlo e a cosa fare attenzione. Un nuovo indicatore deve avere la sua voce, altrimenti il test fallisce.
 - **Euro correnti o reali**: il menu in alto converte tutti gli importi ai prezzi dell'anno scelto, dal 2000 in poi, con l'indice IPCA. L'anno cambia i valori in euro, non le variazioni in percentuale. Le serie già reali alla fonte, come il PIL a prezzi 2020, restano come sono. Per i territori si usa l'indice nazionale, perché quello locale non è disponibile per tutte le province.
 - **Variazione minima**: sotto metà della variazione annua tipica dell'indicatore (mediana) la pagina non dà giudizi. La soglia si cambia in Criteri. È una regola pratica, non un test statistico.
