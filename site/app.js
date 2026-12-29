@@ -314,10 +314,13 @@
     const pts = A.points(shown, g).filter(p => p[0] >= a && p[0] <= b), steps = A.yearlyChange(shown, g, a, b);
     const theme = themeOf(q, all), rows = followed(g).filter(i => !theme || i.theme === theme).map(i => { const s = A.span(i, g, a, b); return [s.x, s.y, i, s]; }), n = tally(rows, null, g);
     const other = rows.some(r => r[3].from !== a || r[3].to !== b), year = (used, asked) => used === asked ? "" : ` <small class="flat">(${used})</small>`;
+    // Sezioni chiuse, ricordate in questo browser. Con un tema scelto dal menu la sua sezione è sempre aperta.
+    const closed = new Set(read("openstats.sezioni", [])), folded = t => !theme && closed.has(t);
+    const balance = l => { const s = tally(rows.filter(r => l.includes(r[2])), null, g); return `<small class="flat">${[s.better && `${s.better} ${s.better === 1 ? "migliora" : "migliorano"}`, s.worse && `${s.worse} ${s.worse === 1 ? "peggiora" : "peggiorano"}`].filter(Boolean).join(", ")}</small>`; };
     main.innerHTML = `<h1>${esc(g === "IT" ? "Italia" : title(g))}: ${a} e ${b} a confronto</h1>
       <p class="lead">Tra i due anni ${plural(n.better, "indicatore migliora", "indicatori migliorano")} e ${plural(n.worse, "peggiora", "peggiorano")}. ${plural(n.up, "valore è in crescita", "valori sono in crescita")}, ${plural(n.down, "è in diminuzione", "sono in diminuzione")}.${n.none ? ` Per ${n.none} non ci sono dati sufficienti.` : ""}</p>
       <div class="filters">${territorySelect("t", "Territorio", g)}${select("a", "Dal", yearList(before), a)}${select("b", "Al", yearList(years.slice(1)), b)}${themeSelect(all, theme)}</div>${chooser(g)}${customNotice(followed(g))}
-      <details id="elenco" class="fold"${read("openstats.elenco", true) ? " open" : ""}><summary><h2>Tutti gli indicatori (${rows.length})</h2></summary><div class="panel scroll"><table class="stack years"><thead><tr><th>Indicatore</th><th class="num">${a}</th><th class="num">${b}</th><th class="num">Differenza</th><th>Andamento e situazione</th><th class="num">Distanza ${g === "IT" ? "dalla media UE" : "dall'Italia"}</th><th>Fonte</th></tr></thead>${sections(rows.map(r => r[2])).map(([t, l]) => `<tbody><tr class="group"><th colspan="7" scope="rowgroup">${esc(t)} (${l.length})</th></tr>${l.map(i => rows.find(r => r[2] === i)).map(([x, y, i, s]) =>
+      <details id="elenco" class="fold"${read("openstats.elenco", true) ? " open" : ""}><summary><h2>Tutti gli indicatori (${rows.length})</h2></summary>${theme ? "" : `<p class="fold-all"><button type="button" data-fold="0">Apri tutte le sezioni</button> <button type="button" data-fold="1">Chiudi tutte</button></p>`}<div class="panel scroll"><table class="stack years"><thead><tr><th>Indicatore</th><th class="num">${a}</th><th class="num">${b}</th><th class="num">Differenza</th><th>Andamento e situazione</th><th class="num">Distanza ${g === "IT" ? "dalla media UE" : "dall'Italia"}</th><th>Fonte</th></tr></thead>${sections(rows.map(r => r[2])).map(([t, l]) => `<tbody data-section="${esc(t)}"${folded(t) ? ' class="closed"' : ""}><tr class="group"><th colspan="7" scope="rowgroup"><button type="button" class="section" aria-expanded="${!folded(t)}">${esc(t)} (${l.length})</button>${balance(l)}</th></tr>${l.map(i => rows.find(r => r[2] === i)).map(([x, y, i, s]) =>
         `<tr><td><a href="${link("confronto", { t: g, i: i.id, a, b })}" data-detail>${esc(i.name)}</a>${A.breaks(i, g, a, b).length ? " *" : ""}</td><td class="num"><span>${plain(A.withUnit(x, i), i)}${year(s.from, a)}${long(i) && x !== null ? `<small class="euro">${esc(i.unit)}</small>` : ""}${euro(i, g, s.from)}</span></td><td class="num"><span>${plain(A.withUnit(y, i), i)}${year(s.to, b)}${long(i) && y !== null ? `<small class="euro">${esc(i.unit)}</small>` : ""}${euro(i, g, s.to)}</span></td><td class="num"><span>${plain(A.difference(x, y, i), i)}${euroDiff(i, g, s.from, s.to)}${realChange(i, g, s.from, s.to)}</span></td><td class="nowrap"><span>${trend(x, y, i)}<br>${badge(x, y, i, g)}</span></td><td class="num"><span>${gapText(i, g, s.from, s.to)}</span></td><td>${sourceLink(i)}</td></tr>`).join("")}</tbody>`).join("")}</table></div>
       <p class="source">* Metodo di rilevazione cambiato nel periodo: confronto meno preciso.${other ? " Tra parentesi: anno usato al posto di quello scelto, perché il dato manca." : ""}</p></details>
       <h2 id="dettaglio" tabindex="-1">Dettaglio: ${esc(ind.name)}</h2>${meaning(ind)}<div class="filters">${indicatorSelect(all, ind.id)}${cash ? select("v", "Grafici in", [["", ind.unit], ["euro", cash.unit]], shown === cash ? "euro" : "") : ""}</div>${breakNotice(ind, [g], a, b)}
@@ -330,6 +333,13 @@
     bindChooser(g);
     // L'elenco resta aperto o chiuso come l'ha lasciato chi usa la pagina.
     document.getElementById("elenco").ontoggle = e => write("openstats.elenco", e.target.open);
+    const fold = (body, shut) => {
+      body.classList.toggle("closed", shut); body.querySelector(".section").setAttribute("aria-expanded", !shut);
+      closed[shut ? "add" : "delete"](body.dataset.section); write("openstats.sezioni", [...closed]);
+    };
+    const bodies = [...main.querySelectorAll("tbody[data-section]")];
+    for (const body of bodies) body.querySelector(".group").onclick = () => { if (!theme) fold(body, !body.classList.contains("closed")); };
+    main.querySelectorAll("[data-fold]").forEach(e => e.onclick = () => bodies.forEach(body => fold(body, e.dataset.fold === "1")));
     main.querySelectorAll("[data-detail]").forEach(e => e.onclick = event => {
       event.preventDefault();
       history.replaceState(null, "", e.getAttribute("href"));
