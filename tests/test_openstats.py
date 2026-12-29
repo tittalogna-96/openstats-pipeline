@@ -1,7 +1,9 @@
 import io
 import json
+import re
 import zipfile
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -274,3 +276,12 @@ def test_export_keeps_published_data_when_source_fails(tmp_path):
     assert second["series"] == first["series"]
     assert second["fetched"] == first["fetched"]
     assert second["error"] == "fonte ferma"
+
+
+def test_every_indicator_has_a_reading_guide():
+    text = (Path(__file__).parent.parent / "site" / "guide.js").read_text(encoding="utf-8")
+    written = set(re.findall(r"^  (\w+): \[", text, re.M))
+    # Le partenze per età e gli scenari senza migrazioni si leggono con la voce principale.
+    needed = {i for i, ind in FULL.items() if ind.scope != "eta" and not i.endswith("_senza")}
+    assert not {i for i in needed if not {i, i.removeprefix("t_")} & written}
+    assert not {w for w in written if w not in FULL}
